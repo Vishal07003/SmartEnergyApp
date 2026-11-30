@@ -11,13 +11,14 @@ import {
 import { CompositeScreenProps } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Zap, ArrowUpRight, ArrowDownRight, Bell, ChevronRight } from 'lucide-react-native';
+import { Zap, ArrowUpRight, ArrowDownRight, ChevronRight } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { AppScreenContainer, Card } from '../../components/common';
+import { AppScreenContainer, Card, Skeleton, AppHeader } from '../../components/common';
 import { EnergyBarChart } from '../../components/charts';
 import { mockApi } from '../../services/api';
 import { StaffUser, SystemEnergyMetrics, Room, IoTDevice, AIAlert } from '../../types';
+import { formatDateTime } from '../../utils/date';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, 'HomeTab'>,
@@ -67,9 +68,47 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
   if (loading || !user || !metrics) {
     return (
       <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
-        <View style={styles.center}>
-          <ActivityIndicator size="small" color={Colors.primary} />
-        </View>
+        <AppHeader
+          title="Smart Energy Manager"
+          showNotification
+        />
+        <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Hero Card Skeleton */}
+          <View style={[styles.heroCard, { backgroundColor: Colors.heroNavy, opacity: 0.9 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.md }}>
+              <Skeleton width={110} height={14} borderRadius={4} style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
+              <Skeleton width={90} height={20} borderRadius={10} style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
+            </View>
+            <Skeleton width={150} height={44} borderRadius={8} style={{ backgroundColor: 'rgba(255,255,255,0.2)', marginBottom: Spacing.md }} />
+            <Skeleton width="100%" height={8} borderRadius={4} style={{ backgroundColor: 'rgba(255,255,255,0.2)', marginBottom: Spacing.xs }} />
+            <Skeleton width={80} height={12} borderRadius={4} style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
+          </View>
+
+          {/* Metric Row Skeleton */}
+          <View style={styles.metricRow}>
+            <View style={[styles.metricTile, { justifyContent: 'center' }]}>
+              <Skeleton width={80} height={12} borderRadius={4} style={{ marginBottom: 8 }} />
+              <Skeleton width={60} height={24} borderRadius={6} />
+            </View>
+            <View style={[styles.metricTile, { justifyContent: 'center' }]}>
+              <Skeleton width={80} height={12} borderRadius={4} style={{ marginBottom: 8 }} />
+              <Skeleton width={60} height={24} borderRadius={6} />
+            </View>
+          </View>
+
+          {/* Chart Section Skeleton */}
+          <View style={[styles.section, { marginTop: Spacing.md }]}>
+            <Skeleton width={160} height={20} borderRadius={6} style={{ marginBottom: Spacing.sm }} />
+            <Skeleton width="100%" height={170} borderRadius={16} />
+          </View>
+
+          {/* List items Skeleton */}
+          <View style={[styles.section, { marginTop: Spacing.md }]}>
+            <Skeleton width={140} height={20} borderRadius={6} style={{ marginBottom: Spacing.sm }} />
+            <Skeleton width="100%" height={76} borderRadius={14} style={{ marginBottom: Spacing.sm }} />
+            <Skeleton width="100%" height={76} borderRadius={14} />
+          </View>
+        </ScrollView>
       </AppScreenContainer>
     );
   }
@@ -84,6 +123,12 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
+      <AppHeader
+        title="Smart Energy Manager"
+        subtitle={user.assignedBlock}
+        showNotification
+        notificationCount={unackAlerts.length}
+      />
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -97,28 +142,6 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
           />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.welcome}>Smart Energy Manager</Text>
-            <Text style={styles.subTitle}>{user.assignedBlock} • {user.name}</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.alertBtn}
-            onPress={() => navigation.navigate('Alerts')}
-            activeOpacity={0.7}
-            accessibilityLabel={`Alerts, ${unackAlerts.length} pending`}
-            accessibilityRole="button"
-          >
-            <Bell size={22} color={Colors.navy} />
-            {unackAlerts.length > 0 && (
-              <View style={styles.alertBadge}>
-                <Text style={styles.alertCount}>{unackAlerts.length}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-
         {/* 1. Total Energy Consumption Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
@@ -138,7 +161,7 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.heroUnit}>kWh</Text>
             <View style={styles.liveDemand}>
               <Zap size={14} color="#34D399" />
-              <Text style={styles.liveDemandText}>+{metrics.liveSystemPowerWatts.toLocaleString()} W</Text>
+              <Text style={styles.liveDemandText}>{metrics.liveSystemPowerWatts.toLocaleString()} W</Text>
             </View>
           </View>
 
@@ -190,8 +213,8 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* 3. Small Energy Usage Chart */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Hourly Usage</Text>
-          <EnergyBarChart data={metrics.hourlyTrends} peakHourLabel="Peak: 11:00" />
+          <Text style={styles.sectionTitle}>Hourly Energy Usage</Text>
+          <EnergyBarChart data={metrics.hourlyTrends} />
         </View>
 
         {/* 4. Important Alerts (if any) */}
@@ -223,7 +246,7 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
                   />
                   <View style={styles.alertTextWrap}>
                     <Text style={styles.alertTitle} numberOfLines={1}>{alert.title}</Text>
-                    <Text style={styles.alertMeta}>{alert.roomName} • {alert.timestamp}</Text>
+                    <Text style={styles.alertMeta}>{alert.roomName} • {formatDateTime(alert.timestamp)}</Text>
                   </View>
                 </View>
                 <ChevronRight size={16} color={Colors.textSubtle} />
