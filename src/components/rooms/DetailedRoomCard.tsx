@@ -61,7 +61,7 @@ export const DetailedRoomCard: React.FC<DetailedRoomCardProps> = ({
             </Text>
           </View>
           <Text style={styles.subtitle}>
-            Room {room.roomNumber} • {room.floor}
+            Room {room.roomNumber}
           </Text>
         </View>
 
