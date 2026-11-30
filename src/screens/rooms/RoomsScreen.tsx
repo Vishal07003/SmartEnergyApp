@@ -7,7 +7,6 @@ import {
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -15,7 +14,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Search, ChevronRight } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { AppScreenContainer, OccupancyBadge } from '../../components/common';
+import { AppScreenContainer, OccupancyBadge, Skeleton, AppHeader, FloatingActionButton } from '../../components/common';
 import { mockApi } from '../../services/api';
 import { Room } from '../../types';
 
@@ -29,7 +28,6 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedFloor, setSelectedFloor] = useState<string>('All');
 
   const loadRooms = async () => {
     try {
@@ -44,34 +42,70 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadRooms();
+    });
     loadRooms();
-  }, []);
+    return unsubscribe;
+  }, [navigation]);
 
   const onRefresh = () => {
     setRefreshing(true);
     loadRooms();
   };
 
-  const floorOptions = useMemo(() => {
-    const floors = Array.from(new Set(rooms.map(r => r.floor)));
-    return ['All', ...floors];
-  }, [rooms]);
-
   const filteredRooms = useMemo(() => {
     return rooms.filter(room => {
-      const matchesSearch =
-        room.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        room.roomNumber.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesFloor = selectedFloor === 'All' || room.floor === selectedFloor;
-      return matchesSearch && matchesFloor;
+      const query = searchQuery.toLowerCase();
+      return (
+        room.name.toLowerCase().includes(query) ||
+        room.roomNumber.toLowerCase().includes(query)
+      );
     });
-  }, [rooms, searchQuery, selectedFloor]);
+  }, [rooms, searchQuery]);
 
   if (loading) {
     return (
       <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
-        <View style={styles.center}>
-          <ActivityIndicator size="small" color={Colors.primary} />
+        <View style={styles.container}>
+          {/* Header Skeleton */}
+          <View style={styles.header}>
+            <Skeleton width={120} height={26} borderRadius={6} style={{ marginBottom: 4 }} />
+            <Skeleton width={80} height={14} borderRadius={4} />
+          </View>
+
+          {/* Search Bar Skeleton */}
+          <View style={{ paddingHorizontal: Spacing.base, marginBottom: Spacing.sm }}>
+            <Skeleton width="100%" height={44} borderRadius={12} />
+          </View>
+
+          {/* Room Cards Skeleton */}
+          <View style={{ paddingHorizontal: Spacing.base, gap: Spacing.sm }}>
+            {[1, 2, 3, 4].map(idx => (
+              <View
+                key={idx}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 14,
+                  padding: 16,
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <View>
+                    <Skeleton width={140} height={18} borderRadius={4} style={{ marginBottom: 6 }} />
+                    <Skeleton width={90} height={12} borderRadius={4} />
+                  </View>
+                  <Skeleton width={70} height={24} borderRadius={12} />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Skeleton width={100} height={14} borderRadius={4} />
+                  <Skeleton width={60} height={16} borderRadius={4} />
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
       </AppScreenContainer>
     );
@@ -79,13 +113,11 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
+      <AppHeader
+        title="Rooms"
+        subtitle={`${filteredRooms.length} rooms`}
+      />
       <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Rooms</Text>
-          <Text style={styles.countText}>{filteredRooms.length} rooms</Text>
-        </View>
-
         {/* Search Input */}
         <View style={styles.searchBar}>
           <Search size={16} color={Colors.textMuted} />
@@ -98,30 +130,6 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
             clearButtonMode="while-editing"
           />
         </View>
-
-        {/* Floor Filter Tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.floorTabs}
-          contentContainerStyle={styles.floorTabsContent}
-        >
-          {floorOptions.map(floor => {
-            const isSelected = selectedFloor === floor;
-            return (
-              <TouchableOpacity
-                key={floor}
-                style={[styles.floorChip, isSelected && styles.floorChipActive]}
-                onPress={() => setSelectedFloor(floor)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.floorChipText, isSelected && styles.floorChipTextActive]}>
-                  {floor}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
 
         {/* Rooms List */}
         <ScrollView
@@ -152,7 +160,7 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
 
                 <View style={styles.cardFooter}>
                   <Text style={styles.roomMeta}>
-                    Room {room.roomNumber} • {room.floor}
+                    Room {room.roomNumber}
                   </Text>
                   <View style={styles.energyWrap}>
                     <Text style={styles.energyValue}>{room.electrical.livePowerWatts} W</Text>
@@ -169,6 +177,11 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           )}
         </ScrollView>
+
+        <FloatingActionButton
+          label="Add Room"
+          onPress={() => navigation.navigate('AddRoom')}
+        />
       </View>
     </AppScreenContainer>
   );
@@ -218,43 +231,11 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.xs,
     paddingVertical: 0,
   },
-  floorTabs: {
-    maxHeight: 44,
-    marginBottom: Spacing.sm,
-  },
-  floorTabsContent: {
-    gap: Spacing.xs,
-    paddingRight: Spacing.base,
-    alignItems: 'center',
-  },
-  floorChip: {
-    paddingHorizontal: 16,
-    height: 38,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  floorChipActive: {
-    backgroundColor: Colors.navy,
-    borderColor: Colors.navy,
-  },
-  floorChipText: {
-    fontSize: Typography.sizes.xs,
-    fontWeight: Typography.weights.medium,
-    color: Colors.textMuted,
-  },
-  floorChipTextActive: {
-    color: Colors.textInverse,
-    fontWeight: Typography.weights.semibold,
-  },
   list: {
     flex: 1,
   },
   listContent: {
-    paddingBottom: Spacing.xl,
+    paddingBottom: 96,
     gap: Spacing.sm,
   },
   roomCard: {

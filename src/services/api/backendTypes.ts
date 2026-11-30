@@ -65,6 +65,13 @@ export interface BackendRelayChannel {
   updated_at: string;
 }
 
+export interface RelayChannelPayload {
+  channel_index: number;
+  label: string;
+  is_controllable?: boolean;
+  safety_locked?: boolean;
+}
+
 export interface BackendHeartbeat {
   id: number;
   voltage: number;
@@ -122,6 +129,23 @@ export interface DeviceCreatePayload {
     is_controllable?: boolean;
     safety_locked?: boolean;
   }>;
+}
+
+export interface BackendFloor {
+  id: number;
+  building: number;
+  building_name: string;
+  building_code: string;
+  level: number;
+  name: string;
+  rooms_count: number;
+}
+
+export interface RoomCreatePayload {
+  name: string;
+  room_number: string;
+  floor?: number | null;
+  room_type?: 'Classroom' | 'Computer Lab' | 'Seminar Hall' | 'Research Lab';
 }
 
 // 3. Rooms Schemas
