@@ -15,12 +15,10 @@ import { AIAlert } from '../../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AlertDetails'>;
 
-export const AlertDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
+export const AlertDetailsScreen: React.FC<Props> = ({ route }) => {
   const { alertId } = route.params;
   const [alert, setAlert] = useState<AIAlert | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [resolving, setResolving] = useState<boolean>(false);
-  const { showToast } = useToast();
 
   useEffect(() => {
     const fetchAlert = async () => {
@@ -36,26 +34,6 @@ export const AlertDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     };
     fetchAlert();
   }, [alertId]);
-
-  const handleAcknowledge = () => {
-    if (alert) {
-      mockApi.acknowledgeAlert(alert.id);
-      setAlert({ ...alert, isAcknowledged: true });
-      showToast('Alert acknowledged', 'success', 2500);
-    }
-  };
-
-  const handleResolve = () => {
-    if (alert) {
-      setResolving(true);
-      setTimeout(() => {
-        mockApi.acknowledgeAlert(alert.id);
-        setResolving(false);
-        showToast('Incident marked as resolved', 'success', 2500);
-        navigation.goBack();
-      }, 500);
-    }
-  };
 
   if (loading || !alert) {
     return (
@@ -120,26 +98,6 @@ export const AlertDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
         <View style={styles.sectionCard}>
           <Text style={styles.sectionHeader}>RECOMMENDED ACTION</Text>
           <Text style={styles.sectionBody}>{alert.recommendedAction}</Text>
-        </View>
-
-        {/* 4. Action Buttons */}
-        <View style={styles.actions}>
-          {!alert.isAcknowledged && (
-            <Button
-              title="Acknowledge"
-              onPress={handleAcknowledge}
-              variant="outline"
-              style={styles.actionBtn}
-            />
-          )}
-
-          <Button
-            title="Resolve"
-            onPress={handleResolve}
-            loading={resolving}
-            variant="primary"
-            style={styles.actionBtn}
-          />
         </View>
       </ScrollView>
     </AppScreenContainer>

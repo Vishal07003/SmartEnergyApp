@@ -11,7 +11,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { ArrowLeft } from 'lucide-react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { Button, AppScreenContainer, Skeleton } from '../../components/common';
+import { Button, AppScreenContainer, Skeleton, AppHeader } from '../../components/common';
 import { LoadDynamicsChart } from '../../components/analytics';
 import { liveApi } from '../../services/api';
 import { TimeHorizon, PeriodAnalyticsData } from '../../types';
@@ -59,14 +59,11 @@ export const AnalyticsScreen: React.FC = () => {
 
   if (loading && !refreshing) {
     return (
-      <AppScreenContainer applyTopInset={false} applyBottomInset={false} backgroundColor={Colors.background}>
-        <View style={styles.navBar}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
-            <ArrowLeft size={20} color={Colors.navy} />
-          </TouchableOpacity>
-          <Text style={styles.navTitle}>Analytics & Telemetry</Text>
-          <View style={styles.navSpacer} />
-        </View>
+      <AppScreenContainer applyTopInset={true} applyBottomInset={false} backgroundColor={Colors.background}>
+        <AppHeader
+          title="Analytics & Telemetry"
+          onBack={() => navigation.goBack()}
+        />
         <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {/* Header Skeleton */}
           <View style={[styles.header, { alignItems: 'center' }]}>
@@ -110,14 +107,11 @@ export const AnalyticsScreen: React.FC = () => {
 
   if (errorMessage || !analyticsData) {
     return (
-      <AppScreenContainer applyTopInset={false} applyBottomInset={false} backgroundColor={Colors.background}>
-        <View style={styles.navBar}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
-            <ArrowLeft size={20} color={Colors.navy} />
-          </TouchableOpacity>
-          <Text style={styles.navTitle}>Analytics & Telemetry</Text>
-          <View style={styles.navSpacer} />
-        </View>
+      <AppScreenContainer applyTopInset={true} applyBottomInset={false} backgroundColor={Colors.background}>
+        <AppHeader
+          title="Analytics & Telemetry"
+          onBack={() => navigation.goBack()}
+        />
         <View style={styles.center}>
           <Text style={styles.errorTitle}>Analytics Unavailable</Text>
           <Text style={styles.errorSubtitle}>
@@ -136,15 +130,11 @@ export const AnalyticsScreen: React.FC = () => {
   }
 
   return (
-    <AppScreenContainer applyTopInset={false} applyBottomInset={false} backgroundColor={Colors.background}>
-      {/* Back Navigation Bar */}
-      <View style={styles.navBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
-          <ArrowLeft size={20} color={Colors.navy} />
-        </TouchableOpacity>
-        <Text style={styles.navTitle}>Analytics & Telemetry</Text>
-        <View style={styles.navSpacer} />
-      </View>
+    <AppScreenContainer applyTopInset={true} applyBottomInset={false} backgroundColor={Colors.background}>
+      <AppHeader
+        title="Analytics & Telemetry"
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView
         style={styles.container}
@@ -188,7 +178,7 @@ export const AnalyticsScreen: React.FC = () => {
         <View style={styles.summaryCard}>
           <View style={styles.summaryHeader}>
             <Text style={styles.summaryLabel}>TOTAL CONSUMPTION</Text>
-            <Text style={styles.summaryValue}>{analyticsData.totalConsumptionKwh.toLocaleString()} kWh</Text>
+            <Text style={styles.summaryValue}>{(analyticsData.totalConsumptionKwh ?? 0).toLocaleString()} kWh</Text>
           </View>
 
           <View style={styles.splitRow}>
@@ -196,7 +186,7 @@ export const AnalyticsScreen: React.FC = () => {
               <View style={[styles.dot, { backgroundColor: Colors.primary }]} />
               <View>
                 <Text style={styles.splitLabel}>Measured</Text>
-                <Text style={styles.splitVal}>{Math.round(analyticsData.totalConsumptionKwh * 0.88).toLocaleString()} kWh</Text>
+                <Text style={styles.splitVal}>{Math.round((analyticsData.totalConsumptionKwh ?? 0) * 0.88).toLocaleString()} kWh</Text>
               </View>
             </View>
 
@@ -204,7 +194,7 @@ export const AnalyticsScreen: React.FC = () => {
               <View style={[styles.dot, { backgroundColor: Colors.warning }]} />
               <View>
                 <Text style={styles.splitLabel}>Estimated</Text>
-                <Text style={styles.splitVal}>{Math.round(analyticsData.totalConsumptionKwh * 0.12).toLocaleString()} kWh</Text>
+                <Text style={styles.splitVal}>{Math.round((analyticsData.totalConsumptionKwh ?? 0) * 0.12).toLocaleString()} kWh</Text>
               </View>
             </View>
           </View>
@@ -374,8 +364,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   summaryLabel: {
-    fontSize: Typography.sizes.xxs,
-    fontWeight: Typography.weights.medium,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semibold,
     color: Colors.textMuted,
     letterSpacing: 0.5,
   },
@@ -403,7 +393,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   splitLabel: {
-    fontSize: Typography.sizes.xxs,
+    fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
   },
   splitVal: {

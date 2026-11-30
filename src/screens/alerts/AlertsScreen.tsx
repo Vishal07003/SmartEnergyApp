@@ -12,7 +12,7 @@ import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { ChevronRight, ArrowLeft } from 'lucide-react-native';
 import { RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { AppScreenContainer, Skeleton } from '../../components/common';
+import { AppScreenContainer, Skeleton, AppHeader } from '../../components/common';
 import { mockApi } from '../../services/api';
 import { AIAlert } from '../../types';
 
@@ -69,14 +69,10 @@ export const AlertsScreen: React.FC = () => {
   if (loading) {
     return (
       <AppScreenContainer applyTopInset={true} applyBottomInset={false} backgroundColor={Colors.background}>
-        {/* Navigation Bar Skeleton */}
-        <View style={styles.navBar}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
-            <ArrowLeft size={20} color={Colors.navy} />
-          </TouchableOpacity>
-          <Text style={styles.navTitle}>Alerts</Text>
-          <View style={styles.navSpacer} />
-        </View>
+        <AppHeader
+          title="Alerts"
+          onBack={() => navigation.goBack()}
+        />
 
         <View style={styles.container}>
           {/* Header Skeleton */}
@@ -124,23 +120,13 @@ export const AlertsScreen: React.FC = () => {
 
   return (
     <AppScreenContainer applyTopInset={true} applyBottomInset={false} backgroundColor={Colors.background}>
-      {/* Navigation Bar */}
-      <View style={styles.navBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
-          <ArrowLeft size={20} color={Colors.navy} />
-        </TouchableOpacity>
-        <Text style={styles.navTitle}>Alerts</Text>
-        <View style={styles.navSpacer} />
-      </View>
+      <AppHeader
+        title="Alerts"
+        subtitle={`${alerts.filter(a => !a.isAcknowledged).length} pending`}
+        onBack={() => navigation.goBack()}
+      />
 
       <View style={styles.container}>
-        {/* Sub-header counter & filter */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Alerts</Text>
-          <Text style={styles.countText}>
-            {alerts.filter(a => !a.isAcknowledged).length} pending
-          </Text>
-        </View>
 
         {/* Severity Filters */}
         <View style={styles.filterRow}>
@@ -221,20 +207,6 @@ export const AlertsScreen: React.FC = () => {
                     </View>
                     <Text style={styles.timeText}>{formattedTime}</Text>
                   </View>
-
-                  {!alert.isAcknowledged ? (
-                    <TouchableOpacity
-                      style={styles.ackButton}
-                      onPress={e => handleAcknowledge(alert.id, e)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.ackText}>Acknowledge</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.ackedBadge}>
-                      <Text style={styles.ackedText}>Acknowledged</Text>
-                    </View>
-                  )}
                 </View>
 
                 <View style={styles.cardBody}>
