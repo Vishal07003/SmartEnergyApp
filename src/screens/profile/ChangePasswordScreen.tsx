@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Colors, Typography, Spacing } from '../../constants/theme';
-import { Card, Button, Input, AppScreenContainer, AppKeyboardAwareView, useToast } from '../../components/common';
+import { Card, Button, Input, AppScreenContainer, AppKeyboardAwareView, useToast, AppHeader } from '../../components/common';
 import { liveApi } from '../../services/api';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 
@@ -67,18 +67,10 @@ export const ChangePasswordScreen: React.FC = () => {
 
   return (
     <AppScreenContainer applyTopInset applyBottomInset backgroundColor={Colors.background}>
-      <View style={styles.topBar}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          activeOpacity={0.7}
-        >
-          <ArrowLeft size={20} color={Colors.navy} />
-          <Text style={styles.backText}>Account</Text>
-        </TouchableOpacity>
-        <Text style={styles.topTitle}>Change Password</Text>
-        <View style={{ width: 40 }} />
-      </View>
+      <AppHeader
+        title="Change Password"
+        onBack={() => navigation.goBack()}
+      />
 
       <AppKeyboardAwareView contentContainerStyle={styles.scrollContent}>
         <Card style={styles.card}>
