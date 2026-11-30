@@ -17,9 +17,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Search, ChevronRight, Plus } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { AppScreenContainer } from '../../components/common';
-import { AddDeviceModal } from '../../components/devices';
-import { mockApi } from '../../services/api';
+import { AppScreenContainer, Skeleton, useToast, AppHeader, FloatingActionButton } from '../../components/common';
+import { liveApi } from '../../services/api';
 import { IoTDevice, Room } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 
@@ -30,19 +29,19 @@ type Props = CompositeScreenProps<
 
 export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [devices, setDevices] = useState<IoTDevice[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedFilter, setSelectedFilter] = useState<'All' | 'Online' | 'Offline'>('All');
-  const [addModalVisible, setAddModalVisible] = useState<boolean>(false);
 
   const loadData = async () => {
     try {
       const [deviceData, roomData] = await Promise.all([
-        mockApi.getDevices(),
-        mockApi.getRooms(),
+        liveApi.getDevices(),
+        liveApi.getRooms(),
       ]);
       setDevices(deviceData);
       setRooms(roomData);
@@ -55,8 +54,12 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadData();
+    });
     loadData();
-  }, []);
+    return unsubscribe;
+  }, [navigation]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -81,7 +84,7 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleToggleMaster = (device: IoTDevice, newState: boolean) => {
     if (device.status !== 'ONLINE') {
-      Alert.alert('Device Offline', 'Cannot send commands to an offline device.');
+      showToast('Cannot send commands to an offline device.', 'warning', 3000, 'Device Offline');
       return;
     }
 
@@ -101,8 +104,55 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
   if (loading) {
     return (
       <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
-        <View style={styles.center}>
-          <ActivityIndicator size="small" color={Colors.primary} />
+        <View style={styles.container}>
+          {/* Header Skeleton */}
+          <View style={styles.header}>
+            <View>
+              <Skeleton width={130} height={26} borderRadius={6} style={{ marginBottom: 4 }} />
+              <Skeleton width={80} height={14} borderRadius={4} />
+            </View>
+            <Skeleton width={116} height={38} borderRadius={10} />
+          </View>
+
+          {/* Search bar Skeleton */}
+          <View style={{ paddingHorizontal: Spacing.base, marginBottom: Spacing.sm }}>
+            <Skeleton width="100%" height={44} borderRadius={12} />
+          </View>
+
+          {/* Filter tabs Skeleton */}
+          <View style={{ flexDirection: 'row', paddingHorizontal: Spacing.base, gap: 8, marginBottom: Spacing.md }}>
+            <Skeleton width={64} height={32} borderRadius={16} />
+            <Skeleton width={74} height={32} borderRadius={16} />
+            <Skeleton width={74} height={32} borderRadius={16} />
+          </View>
+
+          {/* Device Cards Skeleton */}
+          <View style={{ paddingHorizontal: Spacing.base, gap: Spacing.sm }}>
+            {[1, 2, 3, 4].map(idx => (
+              <View
+                key={idx}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 14,
+                  padding: 16,
+                  borderWidth: 1,
+                  borderColor: '#E2E8F0',
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <View>
+                    <Skeleton width={150} height={16} borderRadius={4} style={{ marginBottom: 6 }} />
+                    <Skeleton width={100} height={12} borderRadius={4} />
+                  </View>
+                  <Skeleton width={60} height={22} borderRadius={11} />
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Skeleton width={120} height={14} borderRadius={4} />
+                  <Skeleton width={44} height={24} borderRadius={12} />
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
       </AppScreenContainer>
     );
@@ -110,23 +160,11 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
+      <AppHeader
+        title="Devices"
+        subtitle={`${filteredDevices.length} devices`}
+      />
       <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Devices</Text>
-            <Text style={styles.countText}>{filteredDevices.length} devices</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.addDeviceBtn}
-            onPress={() => setAddModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Plus size={16} color={Colors.surface} />
-            <Text style={styles.addDeviceBtnText}>Add Device</Text>
-          </TouchableOpacity>
-        </View>
-
         {/* Search */}
         <View style={styles.searchBar}>
           <Search size={16} color={Colors.textMuted} />
@@ -238,12 +276,9 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
           )}
         </ScrollView>
 
-        {/* Admin Register Device Modal */}
-        <AddDeviceModal
-          visible={addModalVisible}
-          onClose={() => setAddModalVisible(false)}
-          onSuccess={loadData}
-          rooms={rooms}
+        <FloatingActionButton
+          label="Add Device"
+          onPress={() => navigation.navigate('AddDevice')}
         />
       </View>
     </AppScreenContainer>
@@ -265,30 +300,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
+    paddingVertical: 4,
+  },
+  headerTitleContainer: {
+    justifyContent: 'center',
   },
   addDeviceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: Colors.primary,
-    paddingHorizontal: 14,
-    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderRadius: BorderRadius.md,
     gap: 6,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 2,
   },
   addDeviceBtnText: {
     color: Colors.surface,
     fontSize: Typography.sizes.sm,
-    fontWeight: Typography.weights.bold,
+    fontWeight: Typography.weights.semibold,
   },
   title: {
-    fontSize: Typography.sizes.xl,
+    fontSize: Typography.sizes.xxl,
     fontWeight: Typography.weights.bold,
-    color: Colors.heroNavy,
+    color: Colors.navy,
   },
   countText: {
     fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
+    marginTop: 2,
   },
   searchBar: {
     flexDirection: 'row',
@@ -340,7 +386,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    paddingBottom: Spacing.xl,
+    paddingBottom: 96,
     gap: Spacing.sm,
   },
   deviceCard: {
