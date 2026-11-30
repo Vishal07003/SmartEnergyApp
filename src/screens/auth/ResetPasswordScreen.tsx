@@ -14,8 +14,25 @@ export const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const { showToast } = useToast();
   const { showDialog } = useDialog();
+
+  const handleResendCode = async () => {
+    if (!email.trim()) {
+      showToast('No registered email provided.', 'error', 3000);
+      return;
+    }
+    setResending(true);
+    try {
+      await liveApi.forgotPassword(email.trim());
+      showToast('A new 6-digit verification code has been sent to your email.', 'success', 3000, 'Code Resent');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to resend code.', 'error', 3000);
+    } finally {
+      setResending(false);
+    }
+  };
 
   const handleUpdatePassword = async () => {
     if (!token.trim() || !newPassword.trim()) {
@@ -101,6 +118,17 @@ export const ResetPasswordScreen: React.FC<Props> = ({ navigation, route }) => {
             loading={loading}
             style={styles.submitBtn}
           />
+
+          <TouchableOpacity
+            style={styles.resendArea}
+            onPress={handleResendCode}
+            disabled={resending}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.resendText}>
+              {resending ? 'Sending new code...' : "Didn't receive code? Resend OTP"}
+            </Text>
+          </TouchableOpacity>
         </Card>
       </AppKeyboardAwareView>
     </AppScreenContainer>
@@ -155,6 +183,16 @@ const styles = StyleSheet.create({
   submitBtn: {
     height: 50,
     marginTop: Spacing.sm,
+  },
+  resendArea: {
+    alignItems: 'center',
+    marginTop: Spacing.base,
+    paddingVertical: Spacing.xs,
+  },
+  resendText: {
+    fontSize: Typography.sizes.xs,
+    color: Colors.primary,
+    fontWeight: Typography.weights.semibold,
   },
 });
 
