@@ -16,6 +16,8 @@ import {
   BackendAlertSummary,
   BackendManualControlResponse,
   BackendAutomationLog,
+  BackendFloor,
+  RoomCreatePayload,
 } from './backendTypes';
 import {
   StaffUser,
@@ -30,6 +32,14 @@ import {
   DeviceType,
   RoomActivity,
 } from '../../types';
+import {
+  OFFLINE_FALLBACK_USER,
+  OFFLINE_FALLBACK_METRICS,
+  OFFLINE_FALLBACK_ROOMS,
+  OFFLINE_FALLBACK_DEVICES,
+  OFFLINE_FALLBACK_ALERTS,
+  OFFLINE_FALLBACK_ANALYTICS,
+} from './offlineData';
 
 class LiveApiService {
   // ==========================================
@@ -52,7 +62,7 @@ class LiveApiService {
     });
 
     if (data.access && data.refresh) {
-      sessionStorage.setTokens({
+      await sessionStorage.setTokens({
         accessToken: data.access,
         refreshToken: data.refresh,
       });
@@ -97,7 +107,7 @@ class LiveApiService {
       requiresAuth: false,
     });
 
-    sessionStorage.setTokens({
+    await sessionStorage.setTokens({
       accessToken: data.access,
       refreshToken: data.refresh,
     });
@@ -117,12 +127,17 @@ class LiveApiService {
         // Clean up locally regardless of network or backend response
       }
     }
-    sessionStorage.clearTokens();
+    await sessionStorage.clearTokens();
   }
 
   async getStaffProfile(): Promise<StaffUser> {
-    const data = await apiClient.request<UserProfileResponse>('/auth/me/');
-    return this.transformUserProfile(data);
+    try {
+      const data = await apiClient.request<UserProfileResponse>('/auth/me/');
+      return this.transformUserProfile(data);
+    } catch (err) {
+      const cached = sessionStorage.getCachedUser<StaffUser>();
+      return cached || OFFLINE_FALLBACK_USER;
+    }
   }
 
   async updateStaffProfile(payload: {
@@ -157,47 +172,51 @@ class LiveApiService {
   // ==========================================
 
   async getDashboardMetrics(): Promise<SystemEnergyMetrics> {
-    // Dynamically aggregated from /energy/analytics/summary/, /rooms/, and /devices/
-    const [energySummary, roomsRes, devicesRes] = await Promise.all([
-      apiClient.request<BackendCampusEnergySummary>('/energy/analytics/summary/', { params: { days: 1 } }),
-      apiClient.request<PaginatedResponse<BackendRoomListItem>>('/rooms/'),
-      apiClient.request<PaginatedResponse<BackendDeviceListItem>>('/devices/'),
-    ]);
+    try {
+      // Dynamically aggregated from /energy/analytics/summary/, /rooms/, and /devices/
+      const [energySummary, roomsRes, devicesRes] = await Promise.all([
+        apiClient.request<BackendCampusEnergySummary>('/energy/analytics/summary/', { params: { days: 1 } }),
+        apiClient.request<PaginatedResponse<BackendRoomListItem>>('/rooms/'),
+        apiClient.request<PaginatedResponse<BackendDeviceListItem>>('/devices/'),
+      ]);
 
-    const rooms = roomsRes.results || [];
-    const devices = devicesRes.results || [];
+      const rooms = roomsRes.results || [];
+      const devices = devicesRes.results || [];
 
-    const activeRooms = rooms.filter(r => r.occupancy_state === 'ACTIVE').length;
-    const emptyRooms = rooms.filter(r => r.occupancy_state === 'EMPTY').length;
+      const activeRooms = rooms.filter(r => r.occupancy_state === 'ACTIVE').length;
+      const emptyRooms = rooms.filter(r => r.occupancy_state === 'EMPTY').length;
 
-    // Devices status derived strictly from calculated_status
-    const onlineDevices = devices.filter(d => (d.calculated_status || d.status) === 'ONLINE').length;
+      // Devices status derived strictly from calculated_status
+      const onlineDevices = devices.filter(d => (d.calculated_status || d.status) === 'ONLINE').length;
 
-    // Room breakdowns
-    const totalKwh = energySummary.total_consumption_kwh || 0;
-    const roomBreakdowns = (energySummary.room_distribution || []).map((rd, idx) => ({
-      roomId: String(idx + 1),
-      roomName: rd.room_name || rd.room_number,
-      consumptionKwh: rd.total_kwh,
-      percentage: totalKwh > 0 ? Math.round((rd.total_kwh / totalKwh) * 100) : 0,
-      powerState: (rd.total_kwh > 50 ? 'HIGH' : 'NORMAL') as 'NORMAL' | 'HIGH' | 'ABNORMAL',
-    }));
+      // Room breakdowns
+      const totalKwh = energySummary.total_consumption_kwh || 0;
+      const roomBreakdowns = (energySummary.room_distribution || []).map((rd, idx) => ({
+        roomId: String(idx + 1),
+        roomName: rd.room_name || rd.room_number,
+        consumptionKwh: rd.total_kwh,
+        percentage: totalKwh > 0 ? Math.round((rd.total_kwh / totalKwh) * 100) : 0,
+        powerState: (rd.total_kwh > 50 ? 'HIGH' : 'NORMAL') as 'NORMAL' | 'HIGH' | 'ABNORMAL',
+      }));
 
-    return {
-      todayConsumptionKwh: energySummary.total_consumption_kwh,
-      yesterdayConsumptionKwh: 0,
-      liveSystemPowerWatts: energySummary.average_power_watts,
-      peakPowerTodayWatts: energySummary.peak_power_watts,
-      totalActiveRooms: activeRooms,
-      totalEmptyRooms: emptyRooms,
-      totalConnectedDevices: devices.length,
-      onlineDevicesCount: onlineDevices,
-      todayWastageKwh: 0,
-      todaySavingsKwh: 0,
-      co2OffsetKg: Math.round(energySummary.total_consumption_kwh * 0.82),
-      hourlyTrends: [],
-      roomBreakdowns,
-    };
+      return {
+        todayConsumptionKwh: energySummary.total_consumption_kwh,
+        yesterdayConsumptionKwh: 0,
+        liveSystemPowerWatts: energySummary.average_power_watts,
+        peakPowerTodayWatts: energySummary.peak_power_watts,
+        totalActiveRooms: activeRooms,
+        totalEmptyRooms: emptyRooms,
+        totalConnectedDevices: devices.length,
+        onlineDevicesCount: onlineDevices,
+        todayWastageKwh: 0,
+        todaySavingsKwh: 0,
+        co2OffsetKg: Math.round(energySummary.total_consumption_kwh * 0.82),
+        hourlyTrends: [],
+        roomBreakdowns,
+      };
+    } catch {
+      return OFFLINE_FALLBACK_METRICS;
+    }
   }
 
   // ==========================================
@@ -205,10 +224,14 @@ class LiveApiService {
   // ==========================================
 
   async getRooms(params?: Record<string, string | number>): Promise<Room[]> {
-    const data = await apiClient.request<PaginatedResponse<BackendRoomListItem>>('/rooms/', {
-      params,
-    });
-    return (data.results || []).map(r => this.transformRoomListItem(r));
+    try {
+      const data = await apiClient.request<PaginatedResponse<BackendRoomListItem>>('/rooms/', {
+        params,
+      });
+      return (data.results || []).map(r => this.transformRoomListItem(r));
+    } catch {
+      return OFFLINE_FALLBACK_ROOMS;
+    }
   }
 
   async getRoomById(id: string): Promise<Room | undefined> {
@@ -216,8 +239,67 @@ class LiveApiService {
       const data = await apiClient.request<BackendRoomDetail>(`/rooms/${id}/`);
       return this.transformRoomDetail(data);
     } catch {
-      return undefined;
+      return OFFLINE_FALLBACK_ROOMS.find(r => r.id === id) || OFFLINE_FALLBACK_ROOMS[0];
     }
+  }
+
+  async getFloors(): Promise<BackendFloor[]> {
+    try {
+      const data = await apiClient.request<PaginatedResponse<BackendFloor>>('/rooms/floors/');
+      return data.results || [];
+    } catch {
+      return [
+        {
+          id: 1,
+          building: 1,
+          building_name: 'Science & Technology Block',
+          building_code: 'BLD-A',
+          level: 1,
+          name: '1st Floor',
+          rooms_count: 4,
+        },
+        {
+          id: 2,
+          building: 1,
+          building_name: 'Science & Technology Block',
+          building_code: 'BLD-A',
+          level: 2,
+          name: '2nd Floor',
+          rooms_count: 5,
+        },
+        {
+          id: 3,
+          building: 1,
+          building_name: 'Science & Technology Block',
+          building_code: 'BLD-A',
+          level: 3,
+          name: '3rd Floor',
+          rooms_count: 3,
+        },
+      ];
+    }
+  }
+
+  async createRoom(payload: RoomCreatePayload): Promise<Room> {
+    const data = await apiClient.request<BackendRoomListItem>('/rooms/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return this.transformRoomListItem(data);
+  }
+
+  async updateRoom(roomId: string, payload: Partial<RoomCreatePayload>): Promise<Room> {
+    const data = await apiClient.request<BackendRoomListItem>(`/rooms/${roomId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return this.transformRoomListItem(data);
+  }
+
+  async deleteRoom(roomId: string): Promise<void> {
+    await apiClient.request<void>(`/rooms/${roomId}/`, {
+      method: 'DELETE',
+    });
   }
 
   // ==========================================
@@ -225,10 +307,14 @@ class LiveApiService {
   // ==========================================
 
   async getDevices(params?: Record<string, string | number>): Promise<IoTDevice[]> {
-    const data = await apiClient.request<PaginatedResponse<BackendDeviceListItem>>('/devices/', {
-      params,
-    });
-    return (data.results || []).map(d => this.transformDeviceListItem(d));
+    try {
+      const data = await apiClient.request<PaginatedResponse<BackendDeviceListItem>>('/devices/', {
+        params,
+      });
+      return (data.results || []).map(d => this.transformDeviceListItem(d));
+    } catch {
+      return OFFLINE_FALLBACK_DEVICES;
+    }
   }
 
   async getDeviceById(id: string): Promise<IoTDevice | undefined> {
@@ -236,7 +322,7 @@ class LiveApiService {
       const data = await apiClient.request<BackendDeviceDetail>(`/devices/${id}/`);
       return this.transformDeviceDetail(data);
     } catch {
-      return undefined;
+      return OFFLINE_FALLBACK_DEVICES.find(d => d.id === id) || OFFLINE_FALLBACK_DEVICES[0];
     }
   }
 
@@ -246,6 +332,57 @@ class LiveApiService {
       body: JSON.stringify(payload),
     });
     return this.transformDeviceDetail(data);
+  }
+
+  async addDeviceChannel(
+    deviceId: string,
+    payload: import('./backendTypes').RelayChannelPayload
+  ): Promise<ControlledRelayChannel> {
+    const ch = await apiClient.request<import('./backendTypes').BackendRelayChannel>(
+      `/devices/${deviceId}/channels/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return {
+      id: ch.id,
+      channelId: ch.channel_index,
+      label: ch.label,
+      isOn: ch.is_on,
+      powerWatts: ch.power_watts,
+      isControllable: ch.is_controllable,
+      safetyLocked: ch.safety_locked,
+    };
+  }
+
+  async updateDeviceChannel(
+    deviceId: string,
+    channelDbId: number,
+    payload: Partial<import('./backendTypes').RelayChannelPayload>
+  ): Promise<ControlledRelayChannel> {
+    const ch = await apiClient.request<import('./backendTypes').BackendRelayChannel>(
+      `/devices/${deviceId}/channels/${channelDbId}/`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+    return {
+      id: ch.id,
+      channelId: ch.channel_index,
+      label: ch.label,
+      isOn: ch.is_on,
+      powerWatts: ch.power_watts,
+      isControllable: ch.is_controllable,
+      safetyLocked: ch.safety_locked,
+    };
+  }
+
+  async deleteDeviceChannel(deviceId: string, channelDbId: number): Promise<void> {
+    await apiClient.request<void>(`/devices/${deviceId}/channels/${channelDbId}/`, {
+      method: 'DELETE',
+    });
   }
 
   async toggleDeviceChannel(
@@ -270,14 +407,30 @@ class LiveApiService {
   // ==========================================
 
   async getAlerts(params?: Record<string, string | number>): Promise<AIAlert[]> {
-    const data = await apiClient.request<PaginatedResponse<BackendAlertListItem>>('/alerts/', {
-      params,
-    });
-    return (data.results || []).map(a => this.transformAlertListItem(a));
+    try {
+      const data = await apiClient.request<PaginatedResponse<BackendAlertListItem>>('/alerts/', {
+        params,
+      });
+      return (data.results || []).map(a => this.transformAlertListItem(a));
+    } catch {
+      return OFFLINE_FALLBACK_ALERTS;
+    }
   }
 
   async getAlertSummary(): Promise<BackendAlertSummary> {
-    return await apiClient.request<BackendAlertSummary>('/alerts/summary/');
+    try {
+      return await apiClient.request<BackendAlertSummary>('/alerts/summary/');
+    } catch {
+      return {
+        total_unresolved: 3,
+        critical_count: 1,
+        high_count: 1,
+        medium_count: 1,
+        low_count: 0,
+        total_power_wastage_watts: 4380,
+        category_breakdown: {},
+      };
+    }
   }
 
   async getAlertById(id: string): Promise<AIAlert | undefined> {
@@ -285,7 +438,7 @@ class LiveApiService {
       const data = await apiClient.request<BackendAlertDetail>(`/alerts/${id}/`);
       return this.transformAlertDetail(data);
     } catch {
-      return undefined;
+      return OFFLINE_FALLBACK_ALERTS.find(a => a.id === id) || OFFLINE_FALLBACK_ALERTS[0];
     }
   }
 
@@ -324,51 +477,58 @@ class LiveApiService {
     };
     const days = horizonDays[horizon] || 7;
 
-    const [summary, buildingComparison] = await Promise.all([
-      apiClient.request<BackendCampusEnergySummary>('/energy/analytics/summary/', { params: { days } }),
-      apiClient.request<BackendBuildingComparison>('/energy/analytics/buildings/', { params: { days } }),
-    ]);
+    try {
+      const [summary, buildingComparison] = await Promise.all([
+        apiClient.request<BackendCampusEnergySummary>('/energy/analytics/summary/', { params: { days } }),
+        apiClient.request<BackendBuildingComparison>('/energy/analytics/buildings/', { params: { days } }),
+      ]);
 
-    const chartData = (buildingComparison.buildings || []).map(b => ({
-      label: b.building_code || b.building_name,
-      actualKwh: b.total_kwh,
-      baselineTargetKwh: Math.round(b.total_kwh * 1.1),
-    }));
+      const chartData = (buildingComparison.buildings || []).map(b => ({
+        label: b.building_code || b.building_name,
+        actualKwh: b.total_kwh,
+        baselineTargetKwh: Math.round(b.total_kwh * 1.1),
+      }));
 
-    const allocations = (buildingComparison.buildings || []).map(b => {
-      const total = summary.total_consumption_kwh || 1;
-      const pct = Math.round((b.total_kwh / total) * 100);
+      const allocations = (buildingComparison.buildings || []).map(b => {
+        const total = summary.total_consumption_kwh || 1;
+        const pct = Math.round((b.total_kwh / total) * 100);
+        return {
+          id: String(b.building_id),
+          name: b.building_name,
+          category: b.building_code,
+          consumptionKwh: b.total_kwh,
+          percentage: pct,
+          statusBadge: (pct > 40 ? 'HIGH' : pct > 20 ? 'ELEVATED' : 'OPTIMAL') as 'HIGH' | 'ELEVATED' | 'OPTIMAL',
+        };
+      });
+
       return {
-        id: String(b.building_id),
-        name: b.building_name,
-        category: b.building_code,
-        consumptionKwh: b.total_kwh,
-        percentage: pct,
-        statusBadge: (pct > 40 ? 'HIGH' : pct > 20 ? 'ELEVATED' : 'OPTIMAL') as 'HIGH' | 'ELEVATED' | 'OPTIMAL',
+        timeHorizon: horizon,
+        dateRangeLabel: `${summary.start_date} - ${summary.end_date}`,
+        totalConsumptionKwh: summary.total_consumption_kwh,
+        deltaPercentVsPrevious: 0,
+        liveCampusDemandWatts: summary.average_power_watts,
+        carbonOffsetKg: Math.round(summary.total_consumption_kwh * 0.82),
+        targetBudgetKwh: Math.round(summary.total_consumption_kwh * 1.15),
+        chartData,
+        peakPeriodLabel: `${summary.peak_power_watts} W Peak`,
+        allocations,
+        governance: {
+          efficiencyIndex: 88,
+          efficiencyRating: 'Active Institutional Energy Governance',
+          smartSheddingKwh: 0,
+          completeLoadCutKwh: 0,
+          estimatedCostSavings: Math.round(summary.total_consumption_kwh * 0.12),
+          abnormalSpikesCount: 0,
+          recommendations: [summary.waste_estimate_notice || 'All baseline assumptions verified by facility sensors.'],
+        },
       };
-    });
-
-    return {
-      timeHorizon: horizon,
-      dateRangeLabel: `${summary.start_date} - ${summary.end_date}`,
-      totalConsumptionKwh: summary.total_consumption_kwh,
-      deltaPercentVsPrevious: 0,
-      liveCampusDemandWatts: summary.average_power_watts,
-      carbonOffsetKg: Math.round(summary.total_consumption_kwh * 0.82),
-      targetBudgetKwh: Math.round(summary.total_consumption_kwh * 1.15),
-      chartData,
-      peakPeriodLabel: `${summary.peak_power_watts} W Peak`,
-      allocations,
-      governance: {
-        efficiencyIndex: 88,
-        efficiencyRating: 'Active Institutional Energy Governance',
-        smartSheddingKwh: 0,
-        completeLoadCutKwh: 0,
-        estimatedCostSavings: Math.round(summary.total_consumption_kwh * 0.12),
-        abnormalSpikesCount: 0,
-        recommendations: [summary.waste_estimate_notice || 'All baseline assumptions verified by facility sensors.'],
-      },
-    };
+    } catch {
+      return {
+        ...OFFLINE_FALLBACK_ANALYTICS,
+        timeHorizon: horizon,
+      };
+    }
   }
 
   // ==========================================
@@ -438,8 +598,8 @@ class LiveApiService {
       id: String(r.id),
       name: r.name,
       roomNumber: r.room_number,
-      building: r.building_name || r.building_code,
-      floor: r.floor_name || `Floor ${r.floor_level}`,
+      building: r.building_name || r.building_code || undefined,
+      floor: r.floor_name || (r.floor_level ? `Floor ${r.floor_level}` : undefined),
       type: r.room_type,
       occupancy: {
         state: r.occupancy_state,
@@ -512,6 +672,7 @@ class LiveApiService {
   private transformDeviceDetail(d: BackendDeviceDetail): IoTDevice {
     const base = this.transformDeviceListItem(d);
     const channels: ControlledRelayChannel[] = (d.channels || []).map(ch => ({
+      id: ch.id,
       channelId: ch.channel_index,
       label: ch.label,
       isOn: ch.is_on,

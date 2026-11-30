@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
  */
 export const API_CONFIG = {
   // Host PC Wi-Fi LAN IP (for direct device connection on local Wi-Fi)
-  PC_IP: '192.168.31.8:8000',
+  PC_IP: '192.168.31.8',
   // Local loopback host (for ADB reverse tethering / desktop / iOS simulator)
   LOCAL_HOST: '127.0.0.1',
   // Android Emulator standard loopback proxy
