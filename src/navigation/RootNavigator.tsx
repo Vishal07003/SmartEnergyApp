@@ -6,6 +6,7 @@ import { RootStackParamList } from './types';
 import { AuthNavigator } from './AuthNavigator';
 import { MainTabNavigator } from './MainTabNavigator';
 import { RoomDetailsScreen } from '../screens/rooms/RoomDetailsScreen';
+import { AddRoomScreen } from '../screens/rooms/AddRoomScreen';
 import { DeviceDetailsScreen } from '../screens/devices/DeviceDetailsScreen';
 import { AddDeviceScreen } from '../screens/devices/AddDeviceScreen';
 import { AnalyticsScreen } from '../screens/analytics/AnalyticsScreen';
@@ -14,9 +15,6 @@ import { AlertDetailsScreen } from '../screens/alerts/AlertDetailsScreen';
 import {
   PersonalInfoScreen,
   ChangePasswordScreen,
-  HelpSupportScreen,
-  PrivacyPolicyScreen,
-  AboutScreen,
 } from '../screens/profile';
 import { Colors } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
@@ -67,7 +65,12 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen
               name="RoomDetails"
               component={RoomDetailsScreen}
-              options={({ route }) => ({ title: route.params.roomName })}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="AddRoom"
+              component={AddRoomScreen}
+              options={{ headerShown: false }}
             />
             <Stack.Screen
               name="DeviceDetails"
@@ -102,21 +105,6 @@ export const RootNavigator: React.FC = () => {
             <Stack.Screen
               name="ChangePassword"
               component={ChangePasswordScreen}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="HelpSupport"
-              component={HelpSupportScreen}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="PrivacyPolicy"
-              component={PrivacyPolicyScreen}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="About"
-              component={AboutScreen}
               options={{ headerShown: false }}
             />
           </>

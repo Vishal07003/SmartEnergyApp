@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { Card } from '../common/Card';
 import { Button } from '../common/Button';
+import { useDialog, useToast } from '../common';
 
 interface QuickDeviceConfigProps {
   onSaveToESP32?: (lux: number, timer: number) => void;
@@ -11,25 +12,26 @@ interface QuickDeviceConfigProps {
 export const QuickDeviceConfig: React.FC<QuickDeviceConfigProps> = ({ onSaveToESP32 }) => {
   const [luxThreshold, setLuxThreshold] = useState<number>(400);
   const [timerMinutes, setTimerMinutes] = useState<number>(15);
+  const { showDialog } = useDialog();
+  const { showToast } = useToast();
 
   const handleSave = () => {
-    Alert.alert(
-      'Deploy Policy Parameters',
-      `Dispatch automation policy parameters to connected ESP32 cluster?\n\n• Lux Ambient Dimming Threshold: ${luxThreshold} Lux\n• Vacancy Inactivity Cutoff Timer: ${timerMinutes} mins\n\nParameters are queued for the next MQTT downlink cycle.`,
-      [
+    showDialog({
+      type: 'info',
+      title: 'Deploy Policy Parameters',
+      message: `Dispatch automation policy parameters to connected hardware?\n\n• Lux Threshold: ${luxThreshold} Lux\n• Vacancy Timer: ${timerMinutes} mins`,
+      actions: [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Save to ESP32 Nodes',
+          text: 'Apply Policy',
+          style: 'default',
           onPress: () => {
             if (onSaveToESP32) onSaveToESP32(luxThreshold, timerMinutes);
-            Alert.alert(
-              'Configuration Dispatched',
-              `Parameters queued for target ESP32 nodes.\nAwaiting firmware downlink execution.`
-            );
+            showToast('Parameters queued for hardware execution.', 'success', 3000, 'Configuration Dispatched');
           },
         },
-      ]
-    );
+      ],
+    });
   };
 
   return (

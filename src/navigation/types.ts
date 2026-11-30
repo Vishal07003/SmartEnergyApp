@@ -19,6 +19,7 @@ export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   MainApp: NavigatorScreenParams<MainTabParamList>;
   RoomDetails: { roomId: string; roomName: string };
+  AddRoom: { roomId?: string; initialName?: string; initialRoomNumber?: string } | undefined;
   DeviceDetails: { deviceId: string; deviceName: string };
   AddDevice: undefined;
   Analytics: undefined;
@@ -26,7 +27,4 @@ export type RootStackParamList = {
   AlertDetails: { alertId: string; alertTitle: string };
   PersonalInfo: undefined;
   ChangePassword: undefined;
-  HelpSupport: undefined;
-  PrivacyPolicy: undefined;
-  About: undefined;
 };
