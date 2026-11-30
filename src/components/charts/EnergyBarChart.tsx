@@ -11,26 +11,54 @@ interface EnergyBarChartProps {
 
 export const EnergyBarChart: React.FC<EnergyBarChartProps> = ({
   data,
-  peakHourLabel = 'Peak: 11:00',
+  peakHourLabel,
   style,
 }) => {
-  const maxKwh = Math.max(...data.map(d => d.consumptionKwh), 8);
+  // If data is empty or all consumptions are 0, show clean empty state
+  const hasData = Array.isArray(data) && data.length > 0 && data.some(d => (d.consumptionKwh ?? 0) > 0);
+
+  if (!hasData) {
+    return (
+      <View style={[styles.container, style]}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Hourly Energy Usage</Text>
+        </View>
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>No hourly data available</Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Calculate actual peak hour if not explicitly provided
+  let calculatedPeak = peakHourLabel;
+  if (!calculatedPeak) {
+    const peakPoint = [...data].sort((a, b) => b.consumptionKwh - a.consumptionKwh)[0];
+    if (peakPoint && peakPoint.consumptionKwh > 0) {
+      calculatedPeak = `Peak: ${peakPoint.hour}`;
+    }
+  }
+
+  const maxKwh = Math.max(...data.map(d => d.consumptionKwh), 1);
 
   return (
     <View style={[styles.container, style]}>
       {/* Header Info */}
       <View style={styles.header}>
-        <Text style={styles.title}>Campus Hourly Load</Text>
-        <View style={styles.peakBadge}>
-          <View style={styles.peakDot} />
-          <Text style={styles.peakText}>{peakHourLabel}</Text>
-        </View>
+        <Text style={styles.title}>Hourly Energy Usage</Text>
+        {calculatedPeak ? (
+          <View style={styles.peakBadge}>
+            <View style={styles.peakDot} />
+            <Text style={styles.peakText}>{calculatedPeak}</Text>
+          </View>
+        ) : null}
       </View>
 
       {/* Chart Bars Grid */}
       <View style={styles.chartArea}>
         {data.map((item, index) => {
-          const heightPercent = Math.max((item.consumptionKwh / maxKwh) * 100, 10);
+          const heightPercent = Math.max((item.consumptionKwh / maxKwh) * 100, 8);
+          const isPeakBar = item.isPeak || (calculatedPeak && calculatedPeak.includes(item.hour));
           return (
             <View key={index} style={styles.barColumn}>
               <View style={styles.barTrack}>
@@ -38,12 +66,12 @@ export const EnergyBarChart: React.FC<EnergyBarChartProps> = ({
                   style={[
                     styles.barFill,
                     { height: `${heightPercent}%` },
-                    item.isPeak ? styles.peakBar : styles.normalBar,
+                    isPeakBar ? styles.peakBar : styles.normalBar,
                   ]}
                 />
               </View>
-              <Text style={[styles.hourLabel, item.isPeak ? styles.peakHourText : null]}>
-                {item.hour.split(':')[0]}h
+              <Text style={[styles.hourLabel, isPeakBar ? styles.peakHourText : null]}>
+                {item.hour.includes(':') ? `${item.hour.split(':')[0]}h` : item.hour}
               </Text>
             </View>
           );
@@ -132,5 +160,15 @@ const styles = StyleSheet.create({
   peakHourText: {
     color: Colors.primary,
     fontWeight: Typography.weights.bold,
+  },
+  emptyContainer: {
+    height: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: Typography.sizes.xs,
+    color: Colors.textMuted,
+    fontWeight: Typography.weights.medium,
   },
 });
