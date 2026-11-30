@@ -20,7 +20,8 @@ export interface DeviceTelemetry {
 }
 
 export interface ControlledRelayChannel {
-  channelId: number;
+  id?: number; // Backend database ID
+  channelId: number; // Channel index (1, 2, 3...)
   label: string; // e.g., "North Row Lights", "Ceiling Fan Array 1", "PC Power Rack"
   isOn: boolean;
   powerWatts: number;

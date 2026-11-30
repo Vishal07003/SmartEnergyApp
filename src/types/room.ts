@@ -30,8 +30,8 @@ export interface Room {
   id: string;
   name: string;
   roomNumber: string;
-  building: string;
-  floor: string;
+  building?: string;
+  floor?: string;
   type: 'Classroom' | 'Computer Lab' | 'Seminar Hall' | 'Research Lab';
   occupancy: RoomOccupancyInfo;
   sensors: EnvironmentalSensors;
