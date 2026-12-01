@@ -16,7 +16,7 @@ import { Plus, Edit2, Trash2, Cpu, Zap, Wifi, Clock, Server, ShieldAlert } from 
 import { RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { AppScreenContainer, AppHeader, Button, Input, Skeleton, useToast, useDialog } from '../../components/common';
-import { liveApi, mockApi } from '../../services/api';
+import { liveApi } from '../../services/api';
 import { IoTDevice, ControlledRelayChannel } from '../../types';
 import { formatDateTime } from '../../utils/date';
 
@@ -39,12 +39,12 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const fetchDevice = useCallback(async () => {
     try {
-      const found = await mockApi.getDeviceById(deviceId);
+      const found = await liveApi.getDeviceById(deviceId);
       if (found) {
         setDevice(found);
       }
     } catch {
-      // Fallback
+      // Handled via empty state
     } finally {
       setLoading(false);
     }
@@ -69,10 +69,10 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     }
 
     try {
-      await mockApi.toggleDeviceChannel(device.id, channelId, !target?.isOn);
+      await liveApi.toggleDeviceChannel(device.id, channelId, !target?.isOn);
       showToast(`Command queued for ${label}.`, 'success', 2500, 'Command Queued');
       // Refresh current device state from backend (never toggle optimistically)
-      const updated = await mockApi.getDeviceById(device.id);
+      const updated = await liveApi.getDeviceById(device.id);
       if (updated) {
         setDevice(updated);
       }

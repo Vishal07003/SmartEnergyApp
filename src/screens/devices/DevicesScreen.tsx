@@ -82,23 +82,27 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
     });
   }, [devices, searchQuery, selectedFilter]);
 
-  const handleToggleMaster = (device: IoTDevice, newState: boolean) => {
+  const handleToggleMaster = async (device: IoTDevice, newState: boolean) => {
     if (device.status !== 'ONLINE') {
       showToast('Cannot send commands to an offline device.', 'warning', 3000, 'Device Offline');
       return;
     }
 
-    setDevices(prev =>
-      prev.map(d => {
-        if (d.id === device.id) {
-          return {
-            ...d,
-            channels: d.channels.map(ch => (ch.safetyLocked ? ch : { ...ch, isOn: newState })),
-          };
-        }
-        return d;
-      })
-    );
+    const targets = device.channels.filter(ch => ch.isControllable && !ch.safetyLocked);
+    if (targets.length === 0) {
+      showToast('No controllable relays available on this device.', 'info', 2500);
+      return;
+    }
+
+    try {
+      await Promise.all(
+        targets.map(ch => liveApi.toggleDeviceChannel(device.id, ch.channelId, newState, 'Master Switch'))
+      );
+      showToast(`Commands queued for ${device.name}.`, 'success', 2500, 'Commands Queued');
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to dispatch commands.', 'error', 3000, 'Control Error');
+    }
   };
 
   if (loading) {

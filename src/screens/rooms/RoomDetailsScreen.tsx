@@ -13,8 +13,9 @@ import { Thermometer, Droplets, Sun, ChevronRight, Edit3, Trash2 } from 'lucide-
 import { RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { AppScreenContainer, OccupancyBadge, Card, Skeleton, AppHeader, useToast, useDialog } from '../../components/common';
-import { liveApi, mockApi } from '../../services/api';
+import { liveApi } from '../../services/api';
 import { Room, IoTDevice, AIAlert } from '../../types';
+import { formatDateTime } from '../../utils/date';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RoomDetails'>;
 
@@ -32,9 +33,9 @@ export const RoomDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const fetchDetails = useCallback(async () => {
     try {
       const [foundRoom, allDevices, allAlerts] = await Promise.all([
-        mockApi.getRoomById(roomId),
-        mockApi.getDevices(),
-        mockApi.getAlerts(),
+        liveApi.getRoomById(roomId),
+        liveApi.getDevices(),
+        liveApi.getAlerts(),
       ]);
       if (foundRoom) {
         setRoom(foundRoom);
@@ -117,9 +118,9 @@ export const RoomDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     if (!ch || ch.safetyLocked) return;
 
     try {
-      await mockApi.toggleDeviceChannel(deviceId, channelId, !ch.isOn);
+      await liveApi.toggleDeviceChannel(deviceId, channelId, !ch.isOn);
       // Refresh devices after command dispatch
-      const updatedDevices = await mockApi.getDevices();
+      const updatedDevices = await liveApi.getDevices();
       setDevices(updatedDevices.filter(d => (room?.connectedDeviceIds || []).includes(d.id)));
     } catch {
       // Retain existing state on failure
@@ -235,7 +236,7 @@ export const RoomDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
                   />
                   <View style={styles.alertTextWrap}>
                     <Text style={styles.alertTitle} numberOfLines={1}>{alert.title}</Text>
-                    <Text style={styles.alertMeta}>{alert.timestamp}</Text>
+                    <Text style={styles.alertMeta}>{formatDateTime(alert.timestamp)}</Text>
                   </View>
                 </View>
                 <ChevronRight size={16} color={Colors.textSubtle} />
@@ -250,17 +251,23 @@ export const RoomDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.sensorGrid}>
             <View style={styles.sensorCard}>
               <Thermometer size={18} color={Colors.primary} />
-              <Text style={styles.sensorValue}>{room.sensors.temperature}°C</Text>
+              <Text style={styles.sensorValue}>
+                {room.sensors.temperature != null ? `${room.sensors.temperature}°C` : '--'}
+              </Text>
               <Text style={styles.sensorLabel}>Temperature</Text>
             </View>
             <View style={styles.sensorCard}>
               <Droplets size={18} color="#0284C7" />
-              <Text style={styles.sensorValue}>{room.sensors.humidity}%</Text>
+              <Text style={styles.sensorValue}>
+                {room.sensors.humidity != null ? `${room.sensors.humidity}%` : '--'}
+              </Text>
               <Text style={styles.sensorLabel}>Humidity</Text>
             </View>
             <View style={styles.sensorCard}>
               <Sun size={18} color={Colors.warning} />
-              <Text style={styles.sensorValue}>{room.sensors.ambientLight} lx</Text>
+              <Text style={styles.sensorValue}>
+                {room.sensors.ambientLight != null ? `${room.sensors.ambientLight} lx` : '--'}
+              </Text>
               <Text style={styles.sensorLabel}>Light</Text>
             </View>
           </View>
