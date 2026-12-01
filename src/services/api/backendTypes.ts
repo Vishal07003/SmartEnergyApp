@@ -166,6 +166,9 @@ export interface BackendRoomListItem {
   is_active: boolean;
   devices_count: number;
   sensors_count: number;
+  live_power_watts?: number;
+  today_energy_kwh?: number;
+  active_appliances_count?: number;
   last_state_change: string | null;
   created_at: string;
 }
@@ -195,10 +198,28 @@ export interface BackendCampusEnergySummary {
   end_date: string;
   days_evaluated: number;
   total_consumption_kwh: number;
+  yesterday_consumption_kwh?: number;
+  live_power_watts?: number;
   average_power_watts: number;
   peak_power_watts: number;
+  wasted_kwh_estimate?: number;
+  saved_kwh_estimate?: number;
   active_monitoring_rooms: number;
+  hourly_trends?: Array<{
+    hour: string;
+    consumption_kwh: number;
+    average_power_watts: number;
+    is_peak: boolean;
+  }>;
+  daily_trends?: Array<{
+    date: string;
+    label: string;
+    total_kwh: number;
+    peak_power_watts: number;
+    is_peak: boolean;
+  }>;
   room_distribution: Array<{
+    room_id?: number;
     room_number: string;
     room_name: string;
     total_kwh: number;

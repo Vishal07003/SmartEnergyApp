@@ -15,7 +15,7 @@ import { Search, ChevronRight } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { AppScreenContainer, OccupancyBadge, Skeleton, AppHeader, FloatingActionButton } from '../../components/common';
-import { mockApi } from '../../services/api';
+import { liveApi } from '../../services/api';
 import { Room } from '../../types';
 
 type Props = CompositeScreenProps<
@@ -31,7 +31,7 @@ export const RoomsScreen: React.FC<Props> = ({ navigation }) => {
 
   const loadRooms = async () => {
     try {
-      const data = await mockApi.getRooms();
+      const data = await liveApi.getRooms();
       setRooms(data);
     } catch {
       // Keep UI resilient

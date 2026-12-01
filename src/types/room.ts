@@ -1,10 +1,10 @@
 export type OccupancyState = 'EMPTY' | 'ACTIVE' | 'IDLE_TRANSITION';
 
 export interface EnvironmentalSensors {
-  temperature: number; // Celsius
-  humidity: number; // %
-  ambientLight: number; // Lux
-  soundLevel: number; // dB
+  temperature: number | null; // Celsius
+  humidity: number | null; // %
+  ambientLight: number | null; // Lux
+  soundLevel: number | null; // dB
   motionDetected: boolean;
   lastMotionTime: string; // ISO 8601
 }
