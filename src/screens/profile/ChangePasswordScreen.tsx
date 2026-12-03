@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Colors, Typography, Spacing } from '../../constants/theme';
+import { Colors, IconSizes, IconStroke, Typography, Spacing } from '../../constants/theme';
 import { Card, Button, Input, AppScreenContainer, AppKeyboardAwareView, useToast, AppHeader } from '../../components/common';
 import { liveApi } from '../../services/api';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
@@ -89,9 +89,9 @@ export const ChangePasswordScreen: React.FC = () => {
               activeOpacity={0.7}
             >
               {showCurrentPassword ? (
-                <EyeOff size={18} color={Colors.textMuted} />
+                <EyeOff size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               ) : (
-                <Eye size={18} color={Colors.textMuted} />
+                <Eye size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               )}
             </TouchableOpacity>
           </View>
@@ -111,9 +111,9 @@ export const ChangePasswordScreen: React.FC = () => {
               activeOpacity={0.7}
             >
               {showNewPassword ? (
-                <EyeOff size={18} color={Colors.textMuted} />
+                <EyeOff size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               ) : (
-                <Eye size={18} color={Colors.textMuted} />
+                <Eye size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               )}
             </TouchableOpacity>
           </View>
@@ -133,9 +133,9 @@ export const ChangePasswordScreen: React.FC = () => {
               activeOpacity={0.7}
             >
               {showConfirmPassword ? (
-                <EyeOff size={18} color={Colors.textMuted} />
+                <EyeOff size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               ) : (
-                <Eye size={18} color={Colors.textMuted} />
+                <Eye size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
               )}
             </TouchableOpacity>
           </View>

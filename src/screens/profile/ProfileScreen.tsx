@@ -21,7 +21,7 @@ import {
   UserCog,
   Zap,
 } from 'lucide-react-native';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../constants/theme';
+import { Colors, IconSizes, IconStroke, Typography, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { AppScreenContainer, AppHeader, useToast, useDialog } from '../../components/common';
 import { liveApi } from '../../services/api';
 import { StaffUser } from '../../types';
@@ -119,7 +119,7 @@ export const ProfileScreen: React.FC = () => {
             {initials ? (
               <Text style={styles.avatarInitials}>{initials}</Text>
             ) : (
-              <User size={22} color={Colors.primary} />
+              <User size={IconSizes.section} color={Colors.primary} strokeWidth={IconStroke.regular} />
             )}
           </View>
 
@@ -141,7 +141,7 @@ export const ProfileScreen: React.FC = () => {
             activeOpacity={0.7}
             onPress={() => navigation.navigate('PersonalInfo')}
           >
-            <UserCog size={18} color={Colors.textMuted} />
+            <UserCog size={IconSizes.card} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
           </TouchableOpacity>
         </View>
 
@@ -155,12 +155,12 @@ export const ProfileScreen: React.FC = () => {
             onPress={() => navigation.navigate('Analytics')}
           >
             <View style={[styles.menuIcon, { backgroundColor: '#E0F2FE' }]}>
-              <TrendingUp size={18} color="#0284C7" />
+              <TrendingUp size={IconSizes.card} color="#0284C7" strokeWidth={IconStroke.regular} />
             </View>
             <View style={styles.menuText}>
               <Text style={styles.menuTitle}>Analytics & Telemetry</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textSubtle} />
+            <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
           </TouchableOpacity>
 
           <View style={styles.divider} />
@@ -171,12 +171,12 @@ export const ProfileScreen: React.FC = () => {
             onPress={() => navigation.navigate('Alerts')}
           >
             <View style={[styles.menuIcon, { backgroundColor: '#FEE2E2' }]}>
-              <AlertTriangle size={18} color="#DC2626" />
+              <AlertTriangle size={IconSizes.card} color="#DC2626" strokeWidth={IconStroke.regular} />
             </View>
             <View style={styles.menuText}>
               <Text style={styles.menuTitle}>AI Alerts</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textSubtle} />
+            <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
           </TouchableOpacity>
         </View>
 
@@ -187,7 +187,7 @@ export const ProfileScreen: React.FC = () => {
           {/* Push Notifications toggle */}
           <View style={styles.menuRow}>
             <View style={[styles.menuIcon, { backgroundColor: '#F0F9FF' }]}>
-              <Bell size={18} color="#0369A1" />
+              <Bell size={IconSizes.card} color="#0369A1" strokeWidth={IconStroke.regular} />
             </View>
             <View style={styles.menuText}>
               <Text style={styles.menuTitle}>Push Notifications</Text>
@@ -210,12 +210,12 @@ export const ProfileScreen: React.FC = () => {
             onPress={() => navigation.navigate('ChangePassword')}
           >
             <View style={[styles.menuIcon, { backgroundColor: '#FEF9C3' }]}>
-              <KeyRound size={18} color="#A16207" />
+              <KeyRound size={IconSizes.card} color="#A16207" strokeWidth={IconStroke.regular} />
             </View>
             <View style={styles.menuText}>
               <Text style={styles.menuTitle}>Security & Password</Text>
             </View>
-            <ChevronRight size={16} color={Colors.textSubtle} />
+            <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
           </TouchableOpacity>
         </View>
 
@@ -225,7 +225,7 @@ export const ProfileScreen: React.FC = () => {
           activeOpacity={0.8}
           onPress={handleSignOut}
         >
-          <LogOut size={16} color={Colors.danger} />
+          <LogOut size={IconSizes.status} color={Colors.danger} strokeWidth={IconStroke.regular} />
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
 
