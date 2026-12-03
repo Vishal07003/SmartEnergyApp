@@ -18,7 +18,7 @@ export interface RoomOccupancyInfo {
 }
 
 export interface RoomElectricalSummary {
-  livePowerWatts: number;
+  livePowerWatts: number | null;
   voltageVolts: number;
   currentAmps: number;
   todayEnergyKwh: number;
@@ -37,6 +37,8 @@ export interface Room {
   sensors: EnvironmentalSensors;
   electrical: RoomElectricalSummary;
   connectedDeviceIds: string[];
+  sensorsCount?: number;
+  hasOccupancySensor?: boolean;
   aiRecommendations: string[];
   recentActivities: RoomActivity[];
 }
