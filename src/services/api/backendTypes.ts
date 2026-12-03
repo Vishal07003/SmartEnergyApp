@@ -103,6 +103,7 @@ export interface BackendDeviceListItem {
   building_code: string | null;
   building_name: string | null;
   channels_count: number;
+  channels?: BackendRelayChannel[];
   last_heartbeat_timestamp: string | null;
   last_communication_time: string | null;
   created_at: string;
@@ -166,7 +167,7 @@ export interface BackendRoomListItem {
   is_active: boolean;
   devices_count: number;
   sensors_count: number;
-  live_power_watts?: number;
+  live_power_watts?: number | null;
   today_energy_kwh?: number;
   active_appliances_count?: number;
   last_state_change: string | null;
@@ -255,6 +256,39 @@ export interface BackendEnergyReading {
   timestamp: string;
 }
 
+export interface BackendDailyEnergyRecord {
+  id: number;
+  event_id: string | null;
+  room: number;
+  room_number: string | null;
+  building_code: string | null;
+  date: string;
+  total_kwh: number;
+  peak_power_watts: number;
+  average_power_watts?: number;
+  readings_count?: number;
+}
+
+export interface BackendSensorItem {
+  id: number;
+  sensor_type:
+    | 'PIR_MOTION'
+    | 'TEMPERATURE'
+    | 'HUMIDITY'
+    | 'AMBIENT_LIGHT'
+    | 'SOUND_ACOUSTIC'
+    | 'CURRENT_POWER';
+  sensor_model: string;
+  unit_of_measurement: string;
+  is_active: boolean;
+  room: number | null;
+  device: number | null;
+  latest_reading: {
+    value: number;
+    timestamp: string;
+  } | null;
+}
+
 // 5. Alerts Schemas
 export interface BackendAlertListItem {
   id: number;
@@ -298,9 +332,13 @@ export interface BackendManualControlResponse {
   command_id: string;
   device_hardware_id: string;
   channel_index: number;
-  target_state: boolean;
+  requested_state: 'ON' | 'OFF';
+  current_reported_state: 'ON' | 'OFF';
   status: string;
-  notes: string;
+  hardware_ack_received: boolean;
+  message: string;
+  dispatched_by: string;
+  timestamp: string;
 }
 
 export interface BackendAutomationLog {
@@ -314,5 +352,300 @@ export interface BackendAutomationLog {
   execution_result: string;
   details: string;
   created_at: string;
+}
+
+// 7. AI Backend Schemas (/api/v1/ai/*)
+export type AIPeriodOption = 'daily' | 'weekly' | 'monthly';
+
+export interface AIEnergyAnalyticsQueryParams {
+  period?: AIPeriodOption;
+  days?: number;
+  start_date?: string;
+  end_date?: string;
+  room_id?: number;
+  bucket_minutes?: number;
+}
+
+export interface BackendAIEnergyWindowSummary {
+  start_date: string;
+  end_date: string;
+  days: number;
+  total_kwh: number;
+  average_power_watts: number;
+  peak_power_watts: number;
+  wasted_kwh_estimate: number;
+  saved_kwh_estimate: number;
+}
+
+export interface BackendAIDataQuality {
+  status: 'NO_DATA' | 'INSUFFICIENT_DATA' | 'PARTIAL' | 'GOOD';
+  energy_readings_count: number;
+  daily_days_with_data: number;
+  expected_days: number;
+  day_coverage_percent: number;
+  total_observed_buckets: number;
+  buckets_with_energy: number;
+  buckets_missing_energy: number;
+  note: string;
+}
+
+export interface BackendAIEnergyAnalyticsResponse {
+  methodology: string;
+  period: string;
+  room_id: number | null;
+  summaries: {
+    daily: BackendAIEnergyWindowSummary;
+    weekly: BackendAIEnergyWindowSummary;
+    monthly: BackendAIEnergyWindowSummary;
+    selected: BackendAIEnergyWindowSummary;
+  };
+  comparison: {
+    current_period: {
+      start_date: string;
+      end_date: string;
+      total_kwh: number;
+    };
+    previous_period: {
+      start_date: string;
+      end_date: string;
+      total_kwh: number;
+    };
+    delta_kwh: number;
+    percentage_change: number | null;
+  };
+  room_ranking: Array<{
+    rank: number;
+    room_id: number;
+    room_number: string;
+    room_name: string;
+    total_kwh: number;
+    peak_power_watts: number;
+    share_percent: number;
+  }>;
+  peak_analysis: {
+    peak_power_watts: number | null;
+    peak_power_timestamp: string | null;
+    peak_room_number: string | null;
+    peak_usage_hours: Array<{
+      hour: string;
+      total_kwh: number;
+      average_power_watts: number;
+      peak_power_watts: number;
+    }>;
+  };
+  trends: {
+    daily: Array<{
+      date: string;
+      total_kwh: number;
+      peak_power_watts: number;
+      wasted_kwh_estimate: number;
+      saved_kwh_estimate: number;
+    }>;
+    bucket_minutes: number;
+    buckets: Array<{
+      bucket_start: string;
+      room_id: number;
+      active_power_watts: number | null;
+      energy_kwh: number | null;
+    }>;
+  };
+  data_quality: BackendAIDataQuality;
+}
+
+export interface AITelemetryIntelligenceQueryParams {
+  room_id?: number;
+  stale_seconds?: number;
+}
+
+export interface BackendAITelemetryIntelligenceResponse {
+  methodology: string;
+  thresholds: {
+    stale_seconds: number;
+    temperature_min_c: number;
+    temperature_max_c: number;
+    humidity_min_pct: number;
+    humidity_max_pct: number;
+    ambient_light_min_lux: number;
+    ambient_light_max_lux: number;
+    voltage_min_v: number;
+    voltage_max_v: number;
+    current_max_a: number;
+  };
+  summary: {
+    status: 'NO_DATA' | 'ATTENTION_REQUIRED' | 'PARTIAL' | 'HEALTHY';
+    rooms_evaluated: number;
+    total_sensors: number;
+    active_sensors: number;
+    healthy_sensors: number;
+    stale_sensors: number;
+    abnormal_sensors: number;
+    no_data_sensors: number;
+    offline_devices: number;
+    sensor_availability_percent: number;
+  };
+  rooms: Array<{
+    room_id: number;
+    room_number: string;
+    room_name: string;
+    occupancy_state: string;
+    sensors: Array<{
+      sensor_id: number;
+      sensor_type: string;
+      sensor_model: string;
+      unit: string;
+      is_active: boolean;
+      latest_value: number | null;
+      timestamp: string | null;
+      age_seconds: number | null;
+      status: 'HEALTHY' | 'STALE' | 'ABNORMAL' | 'NO_DATA' | 'INACTIVE';
+      attention_reason: string | null;
+    }>;
+    missing_sensor_types: string[];
+    electrical: {
+      source: 'ENERGY_READING' | 'DEVICE_HEARTBEAT' | 'NONE';
+      voltage_volts: number | null;
+      current_amps: number | null;
+      timestamp: string | null;
+      age_seconds: number | null;
+      is_stale: boolean;
+      voltage_status: 'NORMAL' | 'LOW' | 'HIGH' | 'NO_DATA';
+      current_status: 'NORMAL' | 'HIGH' | 'NO_DATA';
+    };
+  }>;
+  insights: Array<{
+    room_number: string;
+    target: string;
+    severity: 'INFO' | 'WARNING' | 'HIGH';
+    reason: string;
+  }>;
+}
+
+export interface AIAnomaliesQueryParams {
+  room_id?: number;
+  days?: number;
+}
+
+export interface BackendAIAnomaliesResponse {
+  methodology: string;
+  ml_model_status: string;
+  thresholds: {
+    empty_wastage_watts: number;
+    critical_power_watts: number;
+    voltage_min_v: number;
+    voltage_max_v: number;
+    current_max_a: number;
+  };
+  rooms_evaluated: number;
+  summary: {
+    total_anomalies: number;
+    by_severity: Record<string, number>;
+    by_detection_method: Record<string, number>;
+    alerts_persisted: number;
+    alerts_deduplicated: number;
+  };
+  anomalies: Array<{
+    room_id: number;
+    room_number: string;
+    category: string;
+    severity: string;
+    detection_method: 'RULE_BASED' | 'ML_MODEL';
+    baseline_status: string;
+    title: string;
+    reason: string;
+    recommended_action: string;
+    power_watts: number | null;
+    baseline_watts: number | null;
+    timestamp: string | null;
+  }>;
+}
+
+export interface AIRecommendationsQueryParams {
+  room_id?: number;
+  days?: number;
+}
+
+export interface BackendAIRecommendationsResponse {
+  methodology: string;
+  status: 'OK' | 'NO_ISSUES_FOUND' | 'INSUFFICIENT_DATA';
+  days: number;
+  room_id: number | null;
+  message?: string;
+  summary: {
+    total_recommendations: number;
+    by_priority: Record<string, number>;
+    by_category: Record<string, number>;
+  };
+  recommendations: Array<{
+    recommendation_id: string;
+    room_id: number | null;
+    room_name: string;
+    category: string;
+    priority: 'HIGH' | 'MEDIUM' | 'LOW';
+    title: string;
+    explanation: string;
+    suggested_action: string;
+    supporting_data: Record<string, any>;
+  }>;
+}
+
+export interface AIFinancialSavingsQueryParams {
+  room_id?: number;
+  days?: number;
+  start_date?: string;
+  end_date?: string;
+  tariff?: number;
+}
+
+export interface BackendAIFinancialSavingsResponse {
+  methodology: string;
+  status: 'OK' | 'NO_DATA' | 'TARIFF_NOT_CONFIGURED';
+  currency: 'INR';
+  tariff_inr_per_kwh: number | null;
+  days: number;
+  start_date: string;
+  end_date: string;
+  room_id: number | null;
+  message?: string;
+  estimated_cost: {
+    daily_inr: number;
+    weekly_inr: number;
+    monthly_inr: number;
+    selected_period_inr: number;
+    estimated_monthly_bill_inr: number | null;
+    projection_basis: string;
+  } | null;
+  potential_savings: {
+    wasted_kwh: number;
+    estimated_wastage_cost_inr: number;
+    note: string;
+  } | null;
+  realized_savings: {
+    saved_kwh: number;
+    realized_savings_inr: number;
+    note: string;
+  } | null;
+  room_costs: Array<{
+    room_id: number;
+    room_number: string;
+    room_name: string;
+    total_kwh: number;
+    estimated_cost_inr: number;
+    share_percent: number;
+  }>;
+  data_coverage: BackendAIDataQuality;
+}
+
+export interface AIReportPDFParams {
+  period?: AIPeriodOption;
+  room_id?: number;
+  start_date?: string;
+  end_date?: string;
+  tariff?: number;
+}
+
+export interface AIReportDownloadResult {
+  filePath: string;
+  filename: string;
+  contentType: string;
 }
 
