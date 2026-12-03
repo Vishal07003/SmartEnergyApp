@@ -9,13 +9,13 @@ export type DeviceType =
 export type DeviceStatus = 'ONLINE' | 'OFFLINE' | 'DEGRADED';
 
 export interface DeviceTelemetry {
-  voltage: number; // Volts
-  current: number; // Amperes
-  powerWatts: number; // Active Watts
-  powerFactor: number;
-  frequency: number; // Hz
+  voltage: number | null; // Volts
+  current: number | null; // Amperes
+  powerWatts: number | null; // Combined device-level Active Watts
+  powerFactor: number | null;
+  frequency: number | null; // Hz
   temperatureInternal?: number;
-  wifiRssi: number; // dBm signal strength
+  wifiRssi: number | null; // dBm signal strength
   lastPacketReceived: string; // ISO 8601
 }
 

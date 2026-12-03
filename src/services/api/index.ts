@@ -1,6 +1,7 @@
 import { apiClient, ApiError } from './client';
 import { sessionStorage, AuthTokens } from './session';
 import { API_CONFIG, getBaseApiUrl, getLocalApiUrl, getPcIpApiUrl } from './config';
+import { downloadAIReportPdf } from './aiReportPdf';
 import {
   LoginResponse,
   UserProfileResponse,
@@ -16,8 +17,20 @@ import {
   BackendAlertSummary,
   BackendManualControlResponse,
   BackendAutomationLog,
+  BackendDailyEnergyRecord,
+  BackendSensorItem,
   BackendFloor,
   RoomCreatePayload,
+  AIEnergyAnalyticsQueryParams,
+  BackendAIEnergyAnalyticsResponse,
+  AITelemetryIntelligenceQueryParams,
+  BackendAITelemetryIntelligenceResponse,
+  AIAnomaliesQueryParams,
+  BackendAIAnomaliesResponse,
+  AIRecommendationsQueryParams,
+  BackendAIRecommendationsResponse,
+  AIFinancialSavingsQueryParams,
+  BackendAIFinancialSavingsResponse,
 } from './backendTypes';
 import {
   StaffUser,
@@ -258,6 +271,24 @@ class LiveApiService {
     });
   }
 
+  async getRoomEnergyHistory(roomId: string): Promise<BackendDailyEnergyRecord[]> {
+    const parsedId = parseInt(roomId, 10);
+    if (isNaN(parsedId)) return [];
+    const data = await apiClient.request<PaginatedResponse<BackendDailyEnergyRecord>>('/energy/daily/', {
+      params: { room: parsedId },
+    });
+    return (data.results || []).slice(0, 7);
+  }
+
+  async getRoomSensors(roomId: string): Promise<BackendSensorItem[]> {
+    const parsedId = parseInt(roomId, 10);
+    if (isNaN(parsedId)) return [];
+    const data = await apiClient.request<PaginatedResponse<BackendSensorItem>>('/sensors/', {
+      params: { room: parsedId },
+    });
+    return (data.results || []).filter(s => s.is_active);
+  }
+
   // ==========================================
   // DEVICES
   // ==========================================
@@ -465,10 +496,13 @@ class LiveApiService {
   // RECENT ACTIVITIES (FROM AUTOMATION LOGS)
   // ==========================================
 
-  async getRecentActivities(): Promise<RoomActivity[]> {
+  async getRecentActivities(deviceId?: string): Promise<RoomActivity[]> {
     try {
-      const res = await apiClient.request<PaginatedResponse<BackendAutomationLog>>('/automation/logs/');
-      return (res.results || []).map(log => ({
+      const parsedId = deviceId ? parseInt(deviceId, 10) : NaN;
+      const res = await apiClient.request<PaginatedResponse<BackendAutomationLog>>('/automation/logs/', {
+        params: !isNaN(parsedId) ? { device: parsedId } : undefined,
+      });
+      return (res.results || []).slice(0, 10).map(log => ({
         id: String(log.id),
         timestamp: log.created_at,
         title: log.action_taken.replace(/_/g, ' '),
@@ -547,7 +581,7 @@ class LiveApiService {
         lastMotionTime: r.last_state_change || r.created_at,
       },
       electrical: {
-        livePowerWatts: r.live_power_watts ?? 0,
+        livePowerWatts: r.live_power_watts ?? null,
         voltageVolts: 230,
         currentAmps: r.live_power_watts ? Math.round((r.live_power_watts / 230) * 100) / 100 : 0,
         todayEnergyKwh: r.today_energy_kwh ?? 0,
@@ -555,6 +589,8 @@ class LiveApiService {
         totalApplianceCount: r.devices_count,
       },
       connectedDeviceIds: [],
+      sensorsCount: r.sensors_count ?? 0,
+      hasOccupancySensor: (r.sensors_count ?? 0) > 0,
       aiRecommendations: [],
       recentActivities: [],
     };
@@ -562,15 +598,31 @@ class LiveApiService {
 
   private transformRoomDetail(r: BackendRoomDetail): Room {
     const base = this.transformRoomListItem(r);
+    const sensors = r.sensors || [];
+    const hasOccupancySensor = sensors.some(
+      s => s.is_active && s.sensor_type === 'PIR_MOTION'
+    );
     return {
       ...base,
       connectedDeviceIds: (r.devices || []).map(d => String(d.id)),
+      sensorsCount: sensors.length,
+      hasOccupancySensor,
     };
   }
 
   private transformDeviceListItem(d: BackendDeviceListItem): IoTDevice {
     const status: DeviceStatus =
       (d.calculated_status as DeviceStatus) || (d.status as DeviceStatus) || 'UNKNOWN';
+
+    const channels: ControlledRelayChannel[] = (d.channels || []).map(ch => ({
+      id: ch.id,
+      channelId: ch.channel_index,
+      label: ch.label,
+      isOn: ch.is_on,
+      powerWatts: ch.power_watts,
+      isControllable: ch.is_controllable,
+      safetyLocked: ch.safety_locked,
+    }));
 
     return {
       id: String(d.id),
@@ -583,15 +635,15 @@ class LiveApiService {
       type: (d.device_type as DeviceType) || 'ESP32_NODE',
       status: status === 'ONLINE' ? 'ONLINE' : status === 'DEGRADED' ? 'DEGRADED' : 'OFFLINE',
       telemetry: {
-        voltage: 0,
-        current: 0,
-        powerWatts: 0,
-        powerFactor: 0,
-        frequency: 0,
-        wifiRssi: d.wifi_rssi ?? 0,
+        voltage: null,
+        current: null,
+        powerWatts: null,
+        powerFactor: null,
+        frequency: null,
+        wifiRssi: d.wifi_rssi ?? null,
         lastPacketReceived: d.last_heartbeat_timestamp || d.last_communication_time || d.created_at,
       },
-      channels: [],
+      channels,
       firmwareVersion: d.firmware_version || 'v1.0.0',
       automationEnabled: d.automation_enabled,
       uptimeHours: d.uptime_hours || 0,
@@ -616,12 +668,12 @@ class LiveApiService {
       ...base,
       channels,
       telemetry: {
-        voltage: hb ? hb.voltage : 230,
-        current: hb ? hb.current : 0,
-        powerWatts: hb ? hb.power_watts : 0,
-        powerFactor: 0.95,
-        frequency: 50,
-        wifiRssi: hb ? hb.wifi_rssi : d.wifi_rssi,
+        voltage: hb ? hb.voltage : null,
+        current: hb ? hb.current : null,
+        powerWatts: hb ? hb.power_watts : null,
+        powerFactor: null,
+        frequency: null,
+        wifiRssi: hb ? hb.wifi_rssi : (d.wifi_rssi ?? null),
         lastPacketReceived: hb ? hb.timestamp : base.telemetry.lastPacketReceived,
       },
     };
@@ -654,8 +706,96 @@ class LiveApiService {
       recommendedAction: (a.recommended_actions || []).join('\n') || base.recommendedAction,
     };
   }
+
+  // ==========================================
+  // AI ENGINE ENDPOINTS (/api/v1/ai/*)
+  // ==========================================
+
+  async getAIEnergyAnalytics(
+    params: AIEnergyAnalyticsQueryParams = {},
+  ): Promise<BackendAIEnergyAnalyticsResponse> {
+    return await apiClient.request<BackendAIEnergyAnalyticsResponse>('/ai/energy-analytics/', {
+      params: {
+        period: params.period,
+        days: params.days,
+        start_date: params.start_date,
+        end_date: params.end_date,
+        room_id: params.room_id,
+        bucket_minutes: params.bucket_minutes,
+      },
+    });
+  }
+
+  async getAITelemetryIntelligence(
+    params: AITelemetryIntelligenceQueryParams = {},
+  ): Promise<BackendAITelemetryIntelligenceResponse> {
+    return await apiClient.request<BackendAITelemetryIntelligenceResponse>('/ai/telemetry-intelligence/', {
+      params: {
+        room_id: params.room_id,
+        stale_seconds: params.stale_seconds,
+      },
+    });
+  }
+
+  async getAIAnomalies(
+    params: AIAnomaliesQueryParams = {},
+  ): Promise<BackendAIAnomaliesResponse> {
+    return await apiClient.request<BackendAIAnomaliesResponse>('/ai/anomalies/', {
+      params: {
+        room_id: params.room_id,
+        days: params.days,
+      },
+    });
+  }
+
+  async persistAIAnomalies(
+    params: AIAnomaliesQueryParams = {},
+  ): Promise<BackendAIAnomaliesResponse> {
+    return await apiClient.request<BackendAIAnomaliesResponse>('/ai/anomalies/', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(params.room_id !== undefined ? { room_id: params.room_id } : {}),
+        ...(params.days !== undefined ? { days: params.days } : {}),
+      }),
+    });
+  }
+
+  async getAIRecommendations(
+    params: AIRecommendationsQueryParams = {},
+  ): Promise<BackendAIRecommendationsResponse> {
+    return await apiClient.request<BackendAIRecommendationsResponse>('/ai/recommendations/', {
+      params: {
+        room_id: params.room_id,
+        days: params.days,
+      },
+    });
+  }
+
+  async getAIFinancialSavings(
+    params: AIFinancialSavingsQueryParams = {},
+  ): Promise<BackendAIFinancialSavingsResponse> {
+    return await apiClient.request<BackendAIFinancialSavingsResponse>('/ai/financial-savings/', {
+      params: {
+        room_id: params.room_id,
+        days: params.days,
+        start_date: params.start_date,
+        end_date: params.end_date,
+        tariff: params.tariff,
+      },
+    });
+  }
 }
 
 export const liveApi = new LiveApiService();
-export { apiClient, ApiError, API_CONFIG, getBaseApiUrl, getLocalApiUrl, getPcIpApiUrl, sessionStorage };
+export {
+  apiClient,
+  ApiError,
+  API_CONFIG,
+  downloadAIReportPdf,
+  getBaseApiUrl,
+  getLocalApiUrl,
+  getPcIpApiUrl,
+  sessionStorage,
+};
+export * from './backendTypes';
 

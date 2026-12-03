@@ -122,6 +122,22 @@ class ApiClient {
   }
 
   /**
+   * Public wrapper around single-flight token refresh for binary download helpers
+   * (such as authenticated PDF reports) so refresh logic is never duplicated.
+   */
+  async refreshAccessToken(): Promise<string> {
+    const result = await this.handleTokenRefresh();
+    if (result.status === RefreshResult.SUCCESS && result.token) {
+      return result.token;
+    }
+    if (result.status === RefreshResult.NETWORK_FAILURE) {
+      throw new ApiError(0, 'Network unavailable while refreshing session. Please check your connection.');
+    }
+    await sessionStorage.clearTokens();
+    throw new ApiError(401, 'Your session has expired or been revoked. Please sign in again.');
+  }
+
+  /**
    * Single-flight token refresh mutex.
    * If concurrent requests fail with 401 simultaneously, only one refresh call is dispatched.
    * The others await the single in-flight resolution.
