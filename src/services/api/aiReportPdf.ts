@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { apiClient, ApiError } from './client';
 import { API_CONFIG, getBaseApiUrl } from './config';
@@ -144,4 +145,21 @@ export async function downloadAIReportPdf(
     }
     throw new ApiError(0, msg);
   }
+}
+
+/**
+ * Open an already-downloaded PDF file using the platform's native viewer.
+ * Never re-downloads the file.
+ */
+export async function openDownloadedPdf(filePath: string): Promise<void> {
+  if (!filePath) {
+    throw new Error('No downloaded PDF file path available.');
+  }
+
+  if (Platform.OS === 'android') {
+    await ReactNativeBlobUtil.android.actionViewIntent(filePath, 'application/pdf');
+    return;
+  }
+
+  await ReactNativeBlobUtil.ios.openDocument(filePath);
 }

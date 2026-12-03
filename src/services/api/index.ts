@@ -1,7 +1,7 @@
 import { apiClient, ApiError } from './client';
 import { sessionStorage, AuthTokens } from './session';
 import { API_CONFIG, getBaseApiUrl, getLocalApiUrl, getPcIpApiUrl } from './config';
-import { downloadAIReportPdf } from './aiReportPdf';
+import { downloadAIReportPdf, openDownloadedPdf } from './aiReportPdf';
 import {
   LoginResponse,
   UserProfileResponse,
@@ -792,6 +792,7 @@ export {
   ApiError,
   API_CONFIG,
   downloadAIReportPdf,
+  openDownloadedPdf,
   getBaseApiUrl,
   getLocalApiUrl,
   getPcIpApiUrl,
