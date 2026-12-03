@@ -16,7 +16,7 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Search, ChevronRight, Plus } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
+import { Colors, IconSizes, IconStroke, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { AppScreenContainer, Skeleton, useToast, AppHeader, FloatingActionButton } from '../../components/common';
 import { liveApi } from '../../services/api';
 import { IoTDevice, Room } from '../../types';
@@ -171,7 +171,7 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.container}>
         {/* Search */}
         <View style={styles.searchBar}>
-          <Search size={16} color={Colors.textMuted} />
+          <Search size={IconSizes.status} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search devices or rooms..."
@@ -267,7 +267,7 @@ export const DevicesScreen: React.FC<Props> = ({ navigation }) => {
                     {isOnline ? 'Online' : 'Offline'}
                     {isOnline && totalWatts > 0 ? ` • ${totalWatts} W` : ''}
                   </Text>
-                  <ChevronRight size={16} color={Colors.textSubtle} />
+                  <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
                 </View>
               </TouchableOpacity>
             );

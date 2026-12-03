@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  RefreshControl,
   Switch,
   ActivityIndicator,
   TouchableOpacity,
@@ -14,10 +15,10 @@ import {
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Plus, Edit2, Trash2, Cpu, Zap, Wifi, Clock, Server, ShieldAlert } from 'lucide-react-native';
 import { RootStackParamList } from '../../navigation/types';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
+import { Colors, IconSizes, IconStroke, Typography, Spacing, BorderRadius } from '../../constants/theme';
 import { AppScreenContainer, AppHeader, Button, Input, Skeleton, useToast, useDialog } from '../../components/common';
 import { liveApi } from '../../services/api';
-import { IoTDevice, ControlledRelayChannel } from '../../types';
+import { IoTDevice, ControlledRelayChannel, RoomActivity } from '../../types';
 import { formatDateTime } from '../../utils/date';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DeviceDetails'>;
@@ -25,9 +26,35 @@ type Props = NativeStackScreenProps<RootStackParamList, 'DeviceDetails'>;
 export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const { deviceId } = route.params;
   const [device, setDevice] = useState<IoTDevice | null>(null);
+  const [activities, setActivities] = useState<RoomActivity[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [pendingChannels, setPendingChannels] = useState<
+    Record<number, { commandId: string; targetState: boolean }>
+  >({});
   const { showToast } = useToast();
   const { showDialog } = useDialog();
+
+  const isMountedRef = useRef<boolean>(true);
+  const inFlightRefreshRef = useRef<boolean>(false);
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activePollTokenRef = useRef<number>(0);
+
+  const clearPollTimer = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      activePollTokenRef.current += 1;
+      clearPollTimer();
+    };
+  }, [clearPollTimer]);
 
   // Relay Modal State
   const [modalVisible, setModalVisible] = useState(false);
@@ -37,16 +64,29 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   const [submittingRelay, setSubmittingRelay] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ channelIndex?: string; label?: string }>({});
 
-  const fetchDevice = useCallback(async () => {
+  const fetchDevice = useCallback(async (isPullRefresh = false) => {
+    if (inFlightRefreshRef.current) return;
+    inFlightRefreshRef.current = true;
+    if (isPullRefresh) {
+      setRefreshing(true);
+    }
     try {
-      const found = await liveApi.getDeviceById(deviceId);
-      if (found) {
-        setDevice(found);
+      const [found, deviceLogs] = await Promise.all([
+        liveApi.getDeviceById(deviceId),
+        liveApi.getRecentActivities(deviceId),
+      ]);
+      if (isMountedRef.current) {
+        if (found) setDevice(found);
+        setActivities(deviceLogs);
       }
     } catch {
       // Handled via empty state
     } finally {
-      setLoading(false);
+      inFlightRefreshRef.current = false;
+      if (isMountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [deviceId]);
 
@@ -54,8 +94,94 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
     fetchDevice();
   }, [fetchDevice]);
 
+  const startBoundedCommandRefresh = useCallback(
+    (targetDeviceId: string, channelId: number, label: string, targetState: boolean) => {
+      clearPollTimer();
+      const pollToken = ++activePollTokenRef.current;
+      const MAX_ATTEMPTS = 15;
+      const INTERVAL_MS = 2000;
+      let attempts = 0;
+
+      const step = async () => {
+        if (!isMountedRef.current || pollToken !== activePollTokenRef.current) {
+          return;
+        }
+        attempts += 1;
+
+        if (!inFlightRefreshRef.current) {
+          inFlightRefreshRef.current = true;
+          try {
+            const updated = await liveApi.getDeviceById(targetDeviceId);
+            if (!isMountedRef.current || pollToken !== activePollTokenRef.current) {
+              return;
+            }
+            if (updated) {
+              setDevice(updated);
+              const updatedChannel = updated.channels.find(c => c.channelId === channelId);
+              if (updatedChannel && updatedChannel.isOn === targetState) {
+                setPendingChannels(prev => {
+                  const next = { ...prev };
+                  delete next[channelId];
+                  return next;
+                });
+                showToast(
+                  `${label} confirmed ${targetState ? 'ON' : 'OFF'}.`,
+                  'success',
+                  2500,
+                  'Hardware Confirmed'
+                );
+                return;
+              }
+              if (updated.status !== 'ONLINE') {
+                setPendingChannels(prev => {
+                  const next = { ...prev };
+                  delete next[channelId];
+                  return next;
+                });
+                showToast(
+                  `${updated.name} went offline before confirming ${label}.`,
+                  'warning',
+                  3500,
+                  'Device Offline'
+                );
+                return;
+              }
+            }
+          } catch {
+            // Keep polling up to MAX_ATTEMPTS on transient errors
+          } finally {
+            inFlightRefreshRef.current = false;
+          }
+        }
+
+        if (attempts >= MAX_ATTEMPTS) {
+          if (isMountedRef.current && pollToken === activePollTokenRef.current) {
+            setPendingChannels(prev => {
+              const next = { ...prev };
+              delete next[channelId];
+              return next;
+            });
+            showToast(
+              `Hardware confirmation timed out for ${label}. Pull to refresh for latest state.`,
+              'warning',
+              3500,
+              'Confirmation Pending'
+            );
+          }
+          return;
+        }
+
+        pollTimerRef.current = setTimeout(step, INTERVAL_MS);
+      };
+
+      pollTimerRef.current = setTimeout(step, INTERVAL_MS);
+    },
+    [clearPollTimer, showToast]
+  );
+
   const handleToggleChannel = async (channelId: number, label: string) => {
     if (!device) return;
+    if (pendingChannels[channelId]) return;
 
     const target = device.channels.find(c => c.channelId === channelId);
     if (target?.safetyLocked) {
@@ -68,14 +194,21 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
 
+    const desiredState = !target?.isOn;
     try {
-      await liveApi.toggleDeviceChannel(device.id, channelId, !target?.isOn);
-      showToast(`Command queued for ${label}.`, 'success', 2500, 'Command Queued');
-      // Refresh current device state from backend (never toggle optimistically)
-      const updated = await liveApi.getDeviceById(device.id);
-      if (updated) {
-        setDevice(updated);
-      }
+      const cmdResp = await liveApi.toggleDeviceChannel(device.id, channelId, desiredState);
+      if (!isMountedRef.current) return;
+      setPendingChannels(prev => ({
+        ...prev,
+        [channelId]: { commandId: cmdResp.command_id, targetState: desiredState },
+      }));
+      showToast(
+        `Command queued for ${label}. Awaiting ESP32 confirmation...`,
+        'info',
+        2500,
+        'Command Queued'
+      );
+      startBoundedCommandRefresh(device.id, channelId, label, desiredState);
     } catch (err: any) {
       showToast(err.message || 'Unable to dispatch command.', 'error', 3500, 'Control Error');
     }
@@ -196,7 +329,7 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (loading || !device) {
     return (
-      <AppScreenContainer applyTopInset={false} applyBottomInset backgroundColor={Colors.background}>
+      <AppScreenContainer applyTopInset applyBottomInset backgroundColor={Colors.background}>
         <AppHeader title="Device Details" onBack={() => navigation.goBack()} />
         <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {/* Header Card Skeleton */}
@@ -233,171 +366,85 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
   }
 
   const isOnline = device.status === 'ONLINE';
-  const totalWatts = device.channels.reduce((sum, ch) => sum + (ch.isOn ? ch.powerWatts : 0), 0);
+  const isFixedRoom101Prototype = device.hardwareId === 'ROOM101-ESP32';
+  const displayTotalPower =
+    device.telemetry?.powerWatts !== null && device.telemetry?.powerWatts !== undefined
+      ? `${device.telemetry.powerWatts} W`
+      : 'Not available';
 
   // Clean formatted hardware values (No dummy/fake values)
   const displayIp = (!device.ipAddress || device.ipAddress === '0.0.0.0') ? 'Not reported' : device.ipAddress;
   const displayMac = (!device.macAddress || device.macAddress === '00:00:00:00:00:00') ? 'Not reported' : device.macAddress;
-  const displayRssi = isOnline && device.telemetry?.wifiRssi ? `${device.telemetry.wifiRssi} dBm` : 'Not connected';
+  const displayRssi =
+    isOnline && device.telemetry?.wifiRssi !== null && device.telemetry?.wifiRssi !== undefined
+      ? `${device.telemetry.wifiRssi} dBm`
+      : 'Not connected';
   const displayLastSeen = formatDateTime(device.lastCommunicationTime) || 'No heartbeat yet';
 
   return (
-    <AppScreenContainer applyTopInset={false} applyBottomInset backgroundColor={Colors.background}>
-      <AppHeader title="Device Details" onBack={() => navigation.goBack()} />
+    <AppScreenContainer applyTopInset applyBottomInset backgroundColor={Colors.background}>
+      <AppHeader
+        title={device.name.replace('ESP32 Node - ', '')}
+        subtitle={device.hardwareId}
+        onBack={() => navigation.goBack()}
+      />
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchDevice(true)}
+            colors={[Colors.primary]}
+          />
+        }
       >
-        {/* Device Status Card */}
-        <View style={styles.statusCard}>
-          <View style={styles.statusHeader}>
-            <View style={styles.nameArea}>
-              <Text style={styles.deviceName}>{device.name.replace('ESP32 Node - ', '')}</Text>
-              <Text style={styles.roomTag}>{device.roomName} • {device.hardwareId}</Text>
-            </View>
-            <View style={[styles.statusBadge, isOnline ? styles.badgeOnline : styles.badgeOffline]}>
-              <View style={[styles.statusDot, isOnline ? styles.dotOnline : styles.dotOffline]} />
-              <Text style={[styles.badgeText, isOnline ? styles.textOnline : styles.textOffline]}>
-                {isOnline ? 'Online' : 'Offline'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Compact 2-Column Responsive Metrics (No horizontal overflow) */}
-          <View style={styles.metricsGrid}>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricLabel}>ACTIVE DEMAND</Text>
-              <Text style={styles.metricValue}>{totalWatts} W</Text>
-            </View>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricLabel}>WI-FI RSSI</Text>
-              <Text style={styles.metricValue}>{displayRssi}</Text>
-            </View>
-          </View>
-
-          <View style={styles.lastUpdateRow}>
-            <Clock size={13} color={Colors.textMuted} />
-            <Text style={styles.lastUpdateLabel}>Last Heartbeat: </Text>
-            <Text style={styles.lastUpdateValue}>{displayLastSeen}</Text>
-          </View>
-        </View>
-
-        {/* Relay Controls Section */}
+        {/* 1. Device Information */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Relay Controls</Text>
-              <Text style={styles.sectionSubtitle}>
-                {device.channels.length} {device.channels.length === 1 ? 'appliance' : 'appliances'} configured on controller
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={styles.addRelayButton}
-              onPress={openAddRelayModal}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Add Relay Channel"
-            >
-              <Plus size={15} color={Colors.primary} />
-              <Text style={styles.addRelayButtonText}>Add Relay</Text>
-            </TouchableOpacity>
-          </View>
-
-          {device.channels.map(ch => (
-            <View key={ch.channelId} style={styles.channelCard}>
-              <View style={styles.channelBadge}>
-                <Text style={styles.channelBadgeText}>CH {ch.channelId}</Text>
+          <Text style={styles.sectionTitle}>Device Information</Text>
+          <View style={styles.statusCard}>
+            <View style={styles.statusHeader}>
+              <View style={styles.nameArea}>
+                <Text style={styles.deviceName}>{device.name.replace('ESP32 Node - ', '')}</Text>
+                <Text style={styles.roomTag}>{device.roomName} • {device.hardwareId}</Text>
               </View>
-
-              <View style={styles.channelMain}>
-                <View style={styles.channelTitleRow}>
-                  <Text style={styles.channelTitle} numberOfLines={1}>
-                    {ch.label}
-                  </Text>
-                  {ch.safetyLocked && (
-                    <View style={styles.safetyTag}>
-                      <ShieldAlert size={11} color={Colors.warning} />
-                      <Text style={styles.safetyTagText}>Locked</Text>
-                    </View>
-                  )}
-                </View>
-
-                <Text style={styles.channelSubtitle}>
-                  {ch.safetyLocked
-                    ? 'Protected (Safety Locked)'
-                    : !isOnline
-                    ? 'Switch disabled (Controller Offline)'
-                    : ch.isOn
-                    ? `Consuming ${ch.powerWatts} W`
-                    : 'Currently OFF'}
+              <View style={[styles.statusBadge, isOnline ? styles.badgeOnline : styles.badgeOffline]}>
+                <View style={[styles.statusDot, isOnline ? styles.dotOnline : styles.dotOffline]} />
+                <Text style={[styles.badgeText, isOnline ? styles.textOnline : styles.textOffline]}>
+                  {isOnline ? 'Online' : 'Offline'}
                 </Text>
               </View>
-
-              {/* Action Buttons: Edit, Delete */}
-              <View style={styles.relayActions}>
-                <TouchableOpacity
-                  style={styles.iconAction}
-                  onPress={() => openEditRelayModal(ch)}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityLabel={`Edit ${ch.label}`}
-                >
-                  <Edit2 size={16} color={Colors.textMuted} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.iconAction}
-                  onPress={() => handleDeleteRelay(ch)}
-                  activeOpacity={0.7}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityLabel={`Delete ${ch.label}`}
-                >
-                  <Trash2 size={16} color={Colors.danger} />
-                </TouchableOpacity>
-
-                {/* Relay ON/OFF Switch (Strictly disabled when offline or safety locked) */}
-                <Switch
-                  value={ch.isOn}
-                  disabled={ch.safetyLocked || !isOnline}
-                  onValueChange={() => handleToggleChannel(ch.channelId, ch.label)}
-                  trackColor={{ false: Colors.border, true: Colors.primaryLight }}
-                  thumbColor={ch.isOn && isOnline ? Colors.primary : Colors.textSubtle}
-                  style={styles.channelSwitch}
-                />
-              </View>
             </View>
-          ))}
-
-          {device.channels.length === 0 && (
-            <View style={styles.emptyCard}>
-              <Server size={32} color={Colors.textSubtle} style={{ marginBottom: Spacing.xs }} />
-              <Text style={styles.emptyTitle}>No Relays Configured</Text>
-              <Text style={styles.emptySubtitle}>
-                Add relay channels to map connected appliances (fans, lights, projectors) to this controller.
-              </Text>
-              <Button
-                title="+ Add First Relay"
-                variant="outline"
-                onPress={openAddRelayModal}
-                style={{ marginTop: Spacing.sm }}
-              />
-            </View>
-          )}
-        </View>
-
-        {/* Device Hardware Information */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Device Hardware Information</Text>
-          <View style={styles.infoCard}>
+            <View style={styles.infoDivider} />
             <View style={styles.infoRow}>
-              <Text style={styles.infoKey}>Hardware ID</Text>
-              <Text style={styles.infoVal}>{device.hardwareId}</Text>
+              <Text style={styles.infoKey}>Device Type</Text>
+              <Text style={styles.infoVal}>{device.type}</Text>
             </View>
             <View style={styles.infoDivider} />
             <View style={styles.infoRow}>
               <Text style={styles.infoKey}>Firmware</Text>
-              <Text style={styles.infoVal}>{device.firmwareVersion || 'v1.0.0'}</Text>
+              <Text style={styles.infoVal}>{device.firmwareVersion || 'Not reported'}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* 2. Connection Details */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Connection Details</Text>
+          <View style={styles.infoCard}>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>Total Device Power</Text>
+              <Text style={[styles.infoVal, displayTotalPower === 'Not available' && styles.infoMuted]}>
+                {displayTotalPower}
+              </Text>
+            </View>
+            <View style={styles.infoDivider} />
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>Wi-Fi RSSI</Text>
+              <Text style={[styles.infoVal, displayRssi === 'Not connected' && styles.infoMuted]}>
+                {displayRssi}
+              </Text>
             </View>
             <View style={styles.infoDivider} />
             <View style={styles.infoRow}>
@@ -418,7 +465,150 @@ export const DeviceDetailsScreen: React.FC<Props> = ({ route, navigation }) => {
               <Text style={styles.infoKey}>Uptime</Text>
               <Text style={styles.infoVal}>{device.uptimeHours} hrs</Text>
             </View>
+            <View style={styles.infoDivider} />
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>Last Heartbeat</Text>
+              <Text style={styles.infoVal}>{displayLastSeen}</Text>
+            </View>
           </View>
+        </View>
+
+        {/* 3. Connected Appliances */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>Connected Appliances</Text>
+              <Text style={styles.sectionSubtitle}>
+                {device.channels.length} {device.channels.length === 1 ? 'appliance' : 'appliances'} configured on controller
+              </Text>
+            </View>
+            {!isFixedRoom101Prototype && (
+              <TouchableOpacity
+                style={styles.addRelayButton}
+                onPress={openAddRelayModal}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Add Relay Channel"
+              >
+                <Plus size={IconSizes.status} color={Colors.primary} strokeWidth={IconStroke.regular} />
+                <Text style={styles.addRelayButtonText}>Add Relay</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {device.channels.map(ch => (
+            <View key={ch.channelId} style={styles.channelCard}>
+              <View style={styles.channelBadge}>
+                <Text style={styles.channelBadgeText}>CH {ch.channelId}</Text>
+              </View>
+
+              <View style={styles.channelMain}>
+                <View style={styles.channelTitleRow}>
+                  <Text style={styles.channelTitle} numberOfLines={1}>
+                    {ch.label}
+                  </Text>
+                  {ch.safetyLocked && (
+                    <View style={styles.safetyTag}>
+                      <ShieldAlert size={IconSizes.support} color={Colors.warning} strokeWidth={IconStroke.regular} />
+                      <Text style={styles.safetyTagText}>Locked</Text>
+                    </View>
+                  )}
+                </View>
+
+                <Text style={styles.channelSubtitle}>
+                  {ch.safetyLocked
+                    ? 'Protected (Safety Locked)'
+                    : !isOnline
+                    ? 'Switch disabled (Controller Offline)'
+                    : pendingChannels[ch.channelId]
+                    ? `Awaiting hardware ACK (${pendingChannels[ch.channelId].targetState ? 'ON' : 'OFF'})...`
+                    : ch.isOn
+                    ? ch.powerWatts > 0
+                      ? `Currently ON (${ch.powerWatts} W)`
+                      : 'Currently ON'
+                    : 'Currently OFF'}
+                </Text>
+              </View>
+
+              {/* Action Buttons: Edit, Delete */}
+              <View style={styles.relayActions}>
+                <TouchableOpacity
+                  style={styles.iconAction}
+                  onPress={() => openEditRelayModal(ch)}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel={`Edit ${ch.label}`}
+                >
+                  <Edit2 size={IconSizes.status} color={Colors.textMuted} strokeWidth={IconStroke.regular} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.iconAction}
+                  onPress={() => handleDeleteRelay(ch)}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel={`Delete ${ch.label}`}
+                >
+                  <Trash2 size={IconSizes.status} color={Colors.danger} strokeWidth={IconStroke.regular} />
+                </TouchableOpacity>
+
+                {/* Relay ON/OFF Switch (Strictly disabled when offline, safety locked, or pending ACK) */}
+                <Switch
+                  value={ch.isOn}
+                  disabled={ch.safetyLocked || !isOnline || Boolean(pendingChannels[ch.channelId])}
+                  onValueChange={() => handleToggleChannel(ch.channelId, ch.label)}
+                  trackColor={{ false: Colors.border, true: Colors.primaryLight }}
+                  thumbColor={ch.isOn && isOnline ? Colors.primary : Colors.textSubtle}
+                  style={styles.channelSwitch}
+                />
+              </View>
+            </View>
+          ))}
+
+          {device.channels.length === 0 && (
+            <View style={styles.emptyCard}>
+              <Server size={IconSizes.emptyState} color={Colors.textSubtle} strokeWidth={IconStroke.regular} style={{ marginBottom: Spacing.xs }} />
+              <Text style={styles.emptyTitle}>No Relays Configured</Text>
+              <Text style={styles.emptySubtitle}>
+                Add relay channels to map connected appliances (fans, lights, projectors) to this controller.
+              </Text>
+              {!isFixedRoom101Prototype && (
+                <Button
+                  title="+ Add First Relay"
+                  variant="outline"
+                  onPress={openAddRelayModal}
+                  style={{ marginTop: Spacing.sm }}
+                />
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* 4. Device Activity */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Device Activity</Text>
+          {activities.length === 0 ? (
+            <View style={styles.infoCard}>
+              <Text style={styles.infoMuted}>No recent device activity recorded.</Text>
+            </View>
+          ) : (
+            <View style={styles.infoCard}>
+              {activities.map((act, idx) => (
+                <View key={act.id}>
+                  <View style={styles.activityRow}>
+                    <View style={styles.activityTextWrap}>
+                      <Text style={styles.activityTitle}>{act.title}</Text>
+                      <Text style={styles.activityDesc} numberOfLines={2}>
+                        {act.description}
+                      </Text>
+                    </View>
+                    <Text style={styles.activityTime}>{formatDateTime(act.timestamp)}</Text>
+                  </View>
+                  {idx < activities.length - 1 && <View style={styles.infoDivider} />}
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -667,7 +857,7 @@ const styles = StyleSheet.create({
     marginRight: Spacing.sm,
   },
   channelBadgeText: {
-    fontSize: 10,
+    fontSize: Typography.sizes.tabLabel,
     fontWeight: Typography.weights.bold,
     color: Colors.textMuted,
   },
@@ -695,7 +885,7 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   safetyTagText: {
-    fontSize: 10,
+    fontSize: Typography.sizes.tabLabel,
     fontWeight: Typography.weights.medium,
     color: Colors.warning,
     marginLeft: 2,
@@ -830,5 +1020,29 @@ const styles = StyleSheet.create({
   },
   modalActions: {
     flexDirection: 'row',
+  },
+  activityRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+    paddingVertical: 10,
+  },
+  activityTextWrap: {
+    flex: 1,
+  },
+  activityTitle: {
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.semibold,
+    color: Colors.heroNavy,
+  },
+  activityDesc: {
+    fontSize: Typography.sizes.xs,
+    color: Colors.textMuted,
+    marginTop: 2,
+  },
+  activityTime: {
+    fontSize: Typography.sizes.xxs,
+    color: Colors.textSubtle,
   },
 });
