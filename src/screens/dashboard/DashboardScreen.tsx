@@ -13,10 +13,11 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Zap, ArrowUpRight, ArrowDownRight, ChevronRight } from 'lucide-react-native';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
-import { Colors, Typography, Spacing, BorderRadius } from '../../constants/theme';
-import { AppScreenContainer, Card, Skeleton, AppHeader } from '../../components/common';
+import { Colors, IconSizes, IconStroke, Typography, Spacing, BorderRadius } from '../../constants/theme';
+import { AppScreenContainer, Card, Skeleton, AppHeader, Button } from '../../components/common';
 import { EnergyBarChart } from '../../components/charts';
-import { mockApi } from '../../services/api';
+import { liveApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { StaffUser, SystemEnergyMetrics, Room, IoTDevice, AIAlert } from '../../types';
 import { formatDateTime } from '../../utils/date';
 
@@ -26,30 +27,33 @@ type Props = CompositeScreenProps<
 >;
 
 export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
+  const { user: authUser } = useAuth();
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [user, setUser] = useState<StaffUser | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [user, setUser] = useState<StaffUser | null>(authUser);
   const [metrics, setMetrics] = useState<SystemEnergyMetrics | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [devices, setDevices] = useState<IoTDevice[]>([]);
   const [alerts, setAlerts] = useState<AIAlert[]>([]);
 
   const loadData = async () => {
+    setErrorMsg(null);
     try {
       const [userData, metricData, roomList, deviceList, alertList] = await Promise.all([
-        mockApi.getStaffProfile(),
-        mockApi.getDashboardMetrics(),
-        mockApi.getRooms(),
-        mockApi.getDevices(),
-        mockApi.getAlerts(),
+        liveApi.getStaffProfile().catch(() => authUser),
+        liveApi.getDashboardMetrics(),
+        liveApi.getRooms(),
+        liveApi.getDevices(),
+        liveApi.getAlerts(),
       ]);
-      setUser(userData);
+      if (userData) setUser(userData);
       setMetrics(metricData);
       setRooms(roomList);
       setDevices(deviceList);
       setAlerts(alertList);
-    } catch {
-      // Keep UI clean, handled via fallback
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to connect to Smart Energy server.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -57,15 +61,19 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadData();
+    });
     loadData();
-  }, []);
+    return unsubscribe;
+  }, [navigation]);
 
   const onRefresh = () => {
     setRefreshing(true);
     loadData();
   };
 
-  if (loading || !user || !metrics) {
+  if (loading) {
     return (
       <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
         <AppHeader
@@ -113,8 +121,29 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
+  if (!metrics) {
+    return (
+      <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
+        <AppHeader title="Smart Energy Manager" showNotification />
+        <View style={[styles.center, { padding: Spacing.lg }]}>
+          <Text style={[styles.sectionTitle, { textAlign: 'center', marginBottom: Spacing.xs }]}>
+            Connection Unavailable
+          </Text>
+          <Text style={[styles.roomSub, { textAlign: 'center', marginBottom: Spacing.base }]}>
+            {errorMsg || 'Unable to load live energy data from server.'}
+          </Text>
+          <Button title="Retry" onPress={loadData} />
+        </View>
+      </AppScreenContainer>
+    );
+  }
+
   const unackAlerts = alerts.filter(a => !a.isAcknowledged);
-  const isSaving = true; // vs yesterday
+  const hasYesterday = metrics.yesterdayConsumptionKwh > 0;
+  const deltaPct = hasYesterday
+    ? ((metrics.todayConsumptionKwh - metrics.yesterdayConsumptionKwh) / metrics.yesterdayConsumptionKwh) * 100
+    : 0;
+  const isSaving = deltaPct <= 0;
 
   // Derive counts from actual devices list to guarantee consistency with DevicesScreen
   const totalDeviceCount = devices.length;
@@ -125,7 +154,7 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
     <AppScreenContainer applyTopInset applyBottomInset={false} backgroundColor={Colors.background}>
       <AppHeader
         title="Smart Energy Manager"
-        subtitle={user.assignedBlock}
+        subtitle={user?.assignedBlock || undefined}
         showNotification
         notificationCount={unackAlerts.length}
       />
@@ -146,21 +175,25 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.heroCard}>
           <View style={styles.heroTop}>
             <Text style={styles.heroLabel}>TODAY'S ENERGY</Text>
-            <View style={styles.trendPill}>
-              {isSaving ? (
-                <ArrowDownRight size={14} color={Colors.emeraldAccent} />
-              ) : (
-                <ArrowUpRight size={14} color={Colors.danger} />
-              )}
-              <Text style={styles.trendText}>8.4% vs Yesterday</Text>
-            </View>
+            {hasYesterday && (
+              <View style={styles.trendPill}>
+                {isSaving ? (
+                  <ArrowDownRight size={IconSizes.support} color={Colors.emeraldAccent} strokeWidth={IconStroke.regular} />
+                ) : (
+                  <ArrowUpRight size={IconSizes.support} color={Colors.danger} strokeWidth={IconStroke.regular} />
+                )}
+                <Text style={styles.trendText}>
+                  {Math.abs(deltaPct).toFixed(1)}% vs Yesterday
+                </Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.heroMain}>
             <Text style={styles.heroValue}>{metrics.todayConsumptionKwh.toFixed(1)}</Text>
             <Text style={styles.heroUnit}>kWh</Text>
             <View style={styles.liveDemand}>
-              <Zap size={14} color="#34D399" />
+              <Zap size={IconSizes.support} color="#34D399" strokeWidth={IconStroke.regular} />
               <Text style={styles.liveDemandText}>{metrics.liveSystemPowerWatts.toLocaleString()} W</Text>
             </View>
           </View>
@@ -249,7 +282,7 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
                     <Text style={styles.alertMeta}>{alert.roomName} • {formatDateTime(alert.timestamp)}</Text>
                   </View>
                 </View>
-                <ChevronRight size={16} color={Colors.textSubtle} />
+                <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
               </TouchableOpacity>
             ))}
           </View>
@@ -264,40 +297,48 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
             </TouchableOpacity>
           </View>
 
-          {rooms.slice(0, 3).map(room => (
-            <TouchableOpacity
-              key={room.id}
-              style={styles.roomItem}
-              activeOpacity={0.8}
-              onPress={() => navigation.navigate('RoomDetails', { roomId: room.id, roomName: room.name })}
-            >
-              <View style={styles.roomLeft}>
-                <View
-                  style={[
-                    styles.roomDot,
-                    {
-                      backgroundColor:
-                        room.occupancy.state === 'ACTIVE'
-                          ? Colors.primary
-                          : room.occupancy.state === 'IDLE_TRANSITION'
-                            ? Colors.warning
-                            : Colors.textMuted,
-                    },
-                  ]}
-                />
-                <View>
-                  <Text style={styles.roomName}>{room.name}</Text>
-                  <Text style={styles.roomSub}>
-                    {room.occupancy.state === 'ACTIVE' ? 'Active' : room.occupancy.state === 'IDLE_TRANSITION' ? 'Idle' : 'Empty'}
-                  </Text>
+          {rooms.length === 0 ? (
+            <Card style={{ padding: Spacing.base, alignItems: 'center' }}>
+              <Text style={styles.roomSub}>No rooms added yet. Tap Rooms to add one.</Text>
+            </Card>
+          ) : (
+            rooms.slice(0, 3).map(room => (
+              <TouchableOpacity
+                key={room.id}
+                style={styles.roomItem}
+                activeOpacity={0.8}
+                onPress={() => navigation.navigate('RoomDetails', { roomId: room.id, roomName: room.name })}
+              >
+                <View style={styles.roomLeft}>
+                  <View
+                    style={[
+                      styles.roomDot,
+                      {
+                        backgroundColor:
+                          room.occupancy.state === 'ACTIVE'
+                            ? Colors.primary
+                            : room.occupancy.state === 'IDLE_TRANSITION'
+                              ? Colors.warning
+                              : Colors.textMuted,
+                      },
+                    ]}
+                  />
+                  <View>
+                    <Text style={styles.roomName}>{room.name}</Text>
+                    <Text style={styles.roomSub}>
+                      {room.occupancy.state === 'ACTIVE' ? 'Active' : room.occupancy.state === 'IDLE_TRANSITION' ? 'Idle' : 'Empty'}
+                    </Text>
+                  </View>
                 </View>
-              </View>
-              <View style={styles.roomRight}>
-                <Text style={styles.roomWatts}>{room.electrical.livePowerWatts} W</Text>
-                <ChevronRight size={16} color={Colors.textSubtle} />
-              </View>
-            </TouchableOpacity>
-          ))}
+                <View style={styles.roomRight}>
+                  <Text style={styles.roomWatts}>
+                    {room.electrical.livePowerWatts !== null ? `${room.electrical.livePowerWatts} W` : 'Not available'}
+                  </Text>
+                  <ChevronRight size={IconSizes.status} color={Colors.textSubtle} strokeWidth={IconStroke.regular} />
+                </View>
+              </TouchableOpacity>
+            ))
+          )}
         </View>
       </ScrollView>
     </AppScreenContainer>
